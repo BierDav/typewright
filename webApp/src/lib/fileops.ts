@@ -5,11 +5,14 @@ import { alert } from "./app";
 import * as jj from "./jj";
 import type { DeletedItem } from "./jj";
 import type { Workspace } from "./workspace";
+import * as fs from "./storage";
+import { SPACES } from "./spaces";
 
-/** Paths are relative to the space. */
+/** Moves are space-relative; transfers use paths relative to the library. */
 export type Move = { from: string; to: string };
 
 export type FileOp =
+  | { kind: "transfer"; from: string; to: string }
   | { kind: "move"; moves: Move[] }
   | { kind: "delete"; paths: string[] }
   /** Deleted items back at their own paths. */
@@ -91,6 +94,20 @@ export class FileUndo {
   private async execute(op: FileOp, message: string): Promise<FileOp | null> {
     const ws = this.ws;
     switch (op.kind) {
+      case "transfer": {
+        await ws.flushSaves();
+        const from = fs.join(SPACES, op.from), to = fs.join(SPACES, op.to);
+        if (!await fs.exists(from) || await fs.exists(to)) {
+          await alert("Couldn't move the item", "Its source is missing or its destination is already occupied.");
+          return null;
+        }
+        await fs.move(from, to);
+        jj.noteMoved(op.from, op.to);
+        if (op.from.startsWith(`${ws.folder}/`)) await ws.forgetRemoved([op.from.slice(ws.folder.length + 1)]);
+        else await ws.reloadTree();
+        await this.commit(message);
+        return { kind: "transfer", from: op.to, to: op.from };
+      }
       case "move": {
         const done: Move[] = [];
         for (const move of op.moves) {

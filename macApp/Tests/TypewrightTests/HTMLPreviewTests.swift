@@ -33,6 +33,24 @@ final class HTMLPreviewTests: XCTestCase {
         XCTAssertTrue(preview.handlesColorScheme)
     }
 
+    func testLetmeoutColorsFollowPreviewAppearance() async throws {
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.orderFront(nil)
+        preview.darkMode = true
+        preview.show("""
+            <!DOCTYPE html><html><head></head><body>
+            <style>:root { color-scheme: light dark; background: Canvas; }
+            body { color: light-dark(#000000, #e4e4e4); }</style>
+            <h1>Hello, Typst</h1></body></html>
+            """, baseURL: base)
+        try await waitFor("document.querySelector('h1') !== null")
+        try await waitFor("matchMedia('(prefers-color-scheme: dark)').matches")
+        try await waitFor("getComputedStyle(document.body).color === 'rgb(228, 228, 228)'")
+        preview.darkMode = false
+        try await waitFor("!matchMedia('(prefers-color-scheme: dark)').matches")
+        try await waitFor("getComputedStyle(document.body).color === 'rgb(0, 0, 0)'")
+    }
+
     private func waitFor(_ condition: String) async throws {
         for _ in 0..<100 {
             if (try? await preview.view.evaluateJavaScript(condition)) as? Bool == true { return }

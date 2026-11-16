@@ -171,9 +171,45 @@ export default function Sidebar() {
   createEffect(on(held, (now) => (now ? show() : floatingSidebar() && scheduleHide()), { defer: true }));
   createEffect(on(pinned, (now) => now && setHovering(false), { defer: true }));
   const hideNativeButtons = () => desktop?.hoverButtons({ x: 0, y: 0, width: 0, height: 0 });
-  createEffect(() => { if (!shown()) hideNativeButtons(); });
+  let controls: HTMLDivElement | undefined;
+  createEffect(() => {
+    if (desktop?.platform !== "darwin") return;
+    if (!shown()) { hideNativeButtons(); return; }
+    let frame = 0;
+    let last = "";
+    const sync = () => {
+      const rect = controls?.getBoundingClientRect();
+      if (rect) {
+        const key = [rect.x, rect.y, rect.width, rect.height, innerWidth, innerHeight].join(":");
+        if (key !== last) {
+          last = key;
+          desktop?.hoverButtons({ x: rect.x, y: rect.y, width: rect.width, height: rect.height });
+        }
+      }
+      frame = requestAnimationFrame(sync);
+    };
+    frame = requestAnimationFrame(sync);
+    onCleanup(() => cancelAnimationFrame(frame));
+  });
   onCleanup(() => { clearTimeout(hideTimer); hideNativeButtons(); });
   let aside: HTMLElement | undefined;
+  function followPointer(x: number, y: number) {
+    if (pinned() || overlay()) return;
+    const rect = aside?.getBoundingClientRect();
+    const inside = shown() && rect && x >= 0 && x <= rect.right + 24 && y >= 0 && y <= rect.bottom;
+    setHovering(!!inside);
+    if (inside || (x >= 0 && x <= 12 && y >= 0)) show();
+    else scheduleHide();
+  }
+  const pointer = (event: PointerEvent) => followPointer(event.clientX, event.clientY);
+  const nativePointer = (event: Event) => {
+    const { x, y } = (event as CustomEvent<{ x: number; y: number }>).detail;
+    followPointer(x, y);
+  };
+  addEventListener("pointermove", pointer);
+  addEventListener("desktop-pointer", nativePointer);
+  onCleanup(() => { removeEventListener("pointermove", pointer); removeEventListener("desktop-pointer", nativePointer); });
+
   useSpacesSwipe(() => aside, shown);
   // Without a space the list always shows.
   const progress = () => (workspace() ? spacesProgress() : 1);
@@ -198,7 +234,7 @@ export default function Sidebar() {
           classList={{ floating: !pinned(), shown: shown() }}
           aria-hidden={!shown()}
           onPointerEnter={() => !pinned() && setHovering(true)}
-          onPointerLeave={() => setHovering(false)}
+          onPointerLeave={(event) => followPointer(event.clientX, event.clientY)}
           onDragEnter={() => !pinned() && dragDepth++ === 0 && setDragging(true)}
           onDragLeave={() => dragDepth > 0 && --dragDepth === 0 && setDragging(false)}
           onDrop={() => ((dragDepth = 0), setDragging(false))}
@@ -207,14 +243,7 @@ export default function Sidebar() {
           }}
         >
           <Show when={desktop?.platform === "darwin"}>
-            <div class="window-controls" role="group" aria-label="Window controls" onPointerEnter={event => {
-              const rect = event.currentTarget.getBoundingClientRect();
-              desktop?.hoverButtons({ x: rect.x, y: rect.y, width: rect.width, height: rect.height });
-            }}>
-              <button class="window-control close" aria-label="Close window" onClick={() => desktop?.windowControl("close")}></button>
-              <button class="window-control minimize" aria-label="Minimize window" onClick={() => desktop?.windowControl("minimize")}></button>
-              <button class="window-control zoom" aria-label="Zoom window" onClick={() => desktop?.windowControl("zoom")}></button>
-            </div>
+            <div class="window-controls" ref={controls} aria-hidden="true" />
           </Show>
           {/* Both stay mounted, so the list slides in over the files and back out. */}
           <Show when={workspace()} keyed>

@@ -1,4 +1,4 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onCleanup, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 import { participants } from "~/lib/editor/live";
 import { compiler } from "~/lib/compiler";
@@ -76,12 +76,39 @@ export default function StatusBar(props: { workspace: Workspace }) {
 export function Issues(props: { workspace: Workspace }) {
   const ws = props.workspace;
   const [open, setOpen] = createSignal(false);
+  let button!: HTMLButtonElement;
+  const [position, setPosition] = createSignal({ right: "16px", bottom: "64px", "max-height": "50vh" });
+  createEffect(() => {
+    if (!open()) return;
+    const place = () => {
+      const rect = button.getBoundingClientRect();
+      setPosition({
+        right: Math.min(Math.max(8, innerWidth - rect.right), Math.max(8, innerWidth - 488)) + "px",
+        bottom: innerHeight - rect.top + 8 + "px",
+        "max-height": Math.max(80, rect.top - 16) + "px",
+      });
+    };
+    place();
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") { setOpen(false); event.stopPropagation(); }
+    };
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("keydown", escape);
+    onCleanup(() => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("keydown", escape);
+    });
+  });
+
   const errors = () => ws.state.diagnostics.filter((d) => d.severity === "error").length + ws.state.packageErrors.length;
   const count = () => ws.state.diagnostics.length + ws.state.packageErrors.length;
 
   return (
     <Show when={ws.state.preview && !isMarkdown(ws.state.preview)}>
       <button
+        ref={button}
         class="issues-button glass-capsule"
         classList={{ error: errors() > 0, warning: errors() === 0 && count() > 0, ok: count() === 0 }}
         onClick={() => setOpen(!open())}
@@ -97,7 +124,7 @@ export function Issues(props: { workspace: Workspace }) {
       <Show when={open()}>
         <Portal>
           <div class="menu-backdrop" onMouseDown={() => setOpen(false)} />
-          <div class="issues glass">
+          <div class="issues glass" style={position()}>
             <Show when={count() > 0} fallback={<p class="secondary issues-empty"><CircleCheck size={14} /> No issues</p>}>
               <For each={ws.state.packageErrors}>{(message) => <div class="issue"><CircleAlert size={14} class="error" /><div><div>{message}</div></div></div>}</For>
               <For each={ws.state.diagnostics}>

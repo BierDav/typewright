@@ -1,3 +1,19 @@
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("./assets/fonts/JetBrainsMono-Regular.ttf") format("truetype");
+  font-weight: 400;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("./assets/fonts/JetBrainsMono-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  src: url("./assets/fonts/JetBrainsMono-Bold.ttf") format("truetype");
+  font-weight: 700;
+}
+
 /* Native macOS look in the browser: system font and colours, opaque popovers with a hairline border and shadow. */
 
 :root {
@@ -452,7 +468,7 @@ select {
 .sidebar-dock {
   position: relative;
   flex-shrink: 0;
-  width: calc(var(--sidebar-width) + 8px);
+  width: calc(var(--sidebar-width) + 20px);
   z-index: 20;
   transition: width 0.34s var(--ease-out);
 }
@@ -1430,6 +1446,7 @@ button.issue:hover:not(:disabled) {
 }
 
 .preview:hover .floating-bar,
+.floating-bar.menu-open,
 .floating-bar:focus-within {
   opacity: 1;
   pointer-events: auto;
@@ -2728,22 +2745,43 @@ fieldset.plain:disabled {
   position: absolute;
   top: 16px;
   left: 16px;
-  z-index: 2;
-  display: flex;
-  gap: 8px;
+  width: 60px;
+  height: 14px;
+  pointer-events: none;
 }
 
-.window-control {
-  display: grid;
-  place-items: center;
-  width: 12px;
-  height: 12px;
-  padding: 0;
-  border: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--secondary) 45%, transparent);
-  color: #0009;
-  font: bold 12px/1 system-ui;
+.editor-monaco.tw-wrap-guide-active,
+.editor-monaco.tw-wrap-guide-active * {
+  cursor: col-resize !important;
+}
+.editor-monaco.tw-wrap-guide-active .view-ruler {
+  box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent) 35%, transparent) !important;
+}
+.tw-soft-wrap-hints {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 4;
+  color: var(--secondary);
+}
+.tw-soft-wrap-hints svg {
+  position: absolute;
+  width: 9px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-.window-control:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.tw-diagnostic-markers { position: absolute; top: 0; right: 0; pointer-events: none; z-index: 12; }
+.tw-diagnostic-marker { position: absolute; left: 0; width: 100%; height: 8px; transform: translateY(-50%); border: 0; border-radius: 2px; padding: 0; opacity: .55; pointer-events: auto; cursor: pointer; transition: height .15s, opacity .15s; }
+.tw-diagnostic-marker.error { background: #ff453a; }
+.tw-diagnostic-marker.warning { background: #ffd60a; }
+.tw-diagnostic-marker.hovered, .tw-diagnostic-marker:focus-visible { opacity: 1; height: 18px; }
+.tw-diagnostic-popup { position: absolute; z-index: 30; width: min(420px, calc(100% - 24px)); max-height: calc(100% - 8px); overflow: auto; padding: 12px; border: 1px solid var(--separator); border-radius: 10px; background: var(--sidebar-glass); backdrop-filter: blur(24px); box-shadow: var(--sidebar-shadow); color: var(--text); font: 13px/1.5 system-ui; user-select: text; }
+.tw-diagnostic-popup[hidden] { display: none; }
+.tw-diagnostic-popup p { margin: 0 0 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.tw-diagnostic-popup button { display: block; border: 0; border-radius: 5px; padding: 5px 8px; background: var(--surface-2); color: var(--accent); cursor: pointer; }

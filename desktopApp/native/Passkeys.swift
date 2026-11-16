@@ -2,6 +2,7 @@ import AppKit
 import AuthenticationServices
 import CryptoKit
 import Security
+import WebKit
 
 private typealias Reply = @convention(c) (UnsafeMutableRawPointer?, UnsafePointer<CChar>?) -> Void
 
@@ -178,31 +179,73 @@ func windowControl(_ pointer: UnsafeMutableRawPointer, _ action: UnsafePointer<C
 @MainActor private final class TrafficLightHover: NSResponder {
     static let shared = TrafficLightHover()
     weak var window: NSWindow?
-    var tracking: NSTrackingArea?
+    private let buttonsView = NSView()
+    private var localPointer: Any?
+    private var globalPointer: Any?
+
+    private func watchPointer() {
+        guard localPointer == nil else { return }
+        localPointer = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] event in
+            self?.sendPointer()
+            return event
+        }
+        globalPointer = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { [weak self] _ in
+            self?.sendPointer()
+        }
+    }
+
+    private func sendPointer() {
+        guard let window, window.isVisible,
+              let content = window.contentView else { return }
+        func find(_ view: NSView) -> WKWebView? {
+            if let web = view as? WKWebView { return web }
+            return view.subviews.lazy.compactMap { find($0) }.first
+        }
+        guard let web = find(content) else { return }
+        let screen = NSEvent.mouseLocation
+        let front = NSWindow.windowNumber(at: screen, belowWindowWithWindowNumber: 0) == window.windowNumber
+        let point = web.convert(window.convertPoint(fromScreen: screen), from: nil)
+        let x = front ? point.x : -1
+        let y = web.isFlipped ? point.y : web.bounds.height - point.y
+        web.evaluateJavaScript("window.dispatchEvent(new CustomEvent('desktop-pointer', {detail:{x:\(x),y:\(y)}}))", completionHandler: nil)
+    }
 
     func show(_ visible: Bool) {
+        buttonsView.isHidden = !visible
         for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
             window?.standardWindowButton(kind)?.isHidden = !visible
         }
     }
 
-    override func mouseExited(with event: NSEvent) { show(false) }
-    override func mouseEntered(with event: NSEvent) { show(true) }
-
     func update(window: NSWindow, rect: NSRect) {
-        if let tracking { self.window?.contentView?.removeTrackingArea(tracking) }
         self.window = window
-        tracking = nil
+        window.acceptsMouseMovedEvents = true
+        watchPointer()
         guard let content = window.contentView, rect.width > 0 else { show(false); return }
-        let bounds = NSRect(x: rect.minX, y: content.bounds.height - rect.maxY, width: rect.width, height: rect.height)
-        for (index, kind) in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton].enumerated() {
-            guard let button = window.standardWindowButton(kind), let parent = button.superview else { continue }
-            let target = NSRect(x: bounds.minX + CGFloat(index) * 20, y: bounds.minY, width: 12, height: 12)
-            button.frame = parent.convert(target, from: content)
+        func webView(in view: NSView) -> WKWebView? {
+            if let web = view as? WKWebView { return web }
+            return view.subviews.lazy.compactMap { webView(in: $0) }.first
         }
-        let area = NSTrackingArea(rect: bounds.insetBy(dx: -4, dy: -4), options: [.mouseEnteredAndExited, .activeAlways, .enabledDuringMouseDrag], owner: self)
-        content.addTrackingArea(area)
-        tracking = area
+        guard let web = webView(in: content) else { show(false); return }
+        let local = NSRect(x: web.bounds.minX + rect.minX,
+                           y: web.isFlipped ? web.bounds.minY + rect.minY : web.bounds.maxY - rect.maxY,
+                           width: rect.width, height: rect.height)
+        let kinds: [NSWindow.ButtonType] = [.closeButton, .miniaturizeButton, .zoomButton]
+        let targets = kinds.enumerated().compactMap { index, kind -> (NSButton, NSRect)? in
+            guard let button = window.standardWindowButton(kind) else { return nil }
+            let size = button.frame.size
+            let target = NSRect(x: local.minX + CGFloat(index) * (local.width - size.width) / 2,
+                                y: local.midY - size.height / 2, width: size.width, height: size.height)
+            return (button, target)
+        }
+        let group = targets.reduce(local) { $0.union($1.1) }
+        buttonsView.frame = content.convert(group, from: web)
+        if buttonsView.superview !== content { content.addSubview(buttonsView) }
+        for (button, target) in targets {
+            // Convert from the web viewport to the actual parent, preserving the system button size.
+            if button.superview !== buttonsView { buttonsView.addSubview(button) }
+            button.frame = buttonsView.convert(target, from: web)
+        }
         show(true)
     }
 }

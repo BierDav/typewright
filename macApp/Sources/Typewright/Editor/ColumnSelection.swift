@@ -142,8 +142,10 @@ extension TypstTextView {
             let head = startsWrapped ? min(anchor, target) : target
             let left = startsWrapped ? end.x : min(start.x, end.x)
             let right = startsWrapped ? CGFloat.greatestFiniteMagnitude : max(start.x, end.x)
-            let hasPosition = points.contains {
-                ($0.index < lineEnd || lineEnd == line.location) && $0.x >= left - 0.01 && $0.x <= right + 0.01
+            let zeroWidthPosition = left == right && points.contains { $0.x <= left } && points.contains { $0.x >= right }
+            let hasPosition = zeroWidthPosition || points.contains {
+                ($0.index < lineEnd || lineEnd == line.location || left == right)
+                    && $0.x >= left - 0.01 && $0.x <= right + 0.01
                     && (!startsWrapped || $0.index <= anchor)
             }
             lines.append((ColumnCaret(anchor: anchor, head: head), hasPosition))

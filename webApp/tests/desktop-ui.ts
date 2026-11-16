@@ -9,6 +9,7 @@ for (const engine of [chromium, webkit]) {
   const library = await fs.mkdtemp(join(tmpdir(), "typewright-ui-"));
   await fs.mkdir(join(library, "Spaces"));
   const browser = await engine.launch({ headless: true });
+  const nativeButtonRects: { x: number; y: number; width: number; height: number }[] = [];
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 820 } });
     await page.exposeFunction("nativeInvoke", async (command: string, args: any) => {
@@ -26,6 +27,7 @@ for (const engine of [chromium, webkit]) {
           case "rename": await fs.rename(target, path(args.to)); break;
         }
       }
+      if (command === "hover_buttons") { nativeButtonRects.push(args); return; }
       if (command === "package_links") return [];
       if (command === "repository") return { ok: true, value: args.request.op === "open" ? { mode: "native" } : args.request.fn === "twj_conflicts" ? [] : null, written: [] };
       return null;
@@ -35,6 +37,7 @@ for (const engine of [chromium, webkit]) {
       w.__TYPEWRIGHT_NATIVE__ = { library, platform: "darwin", nativeScroll: true };
       const callbacks = new Map<number, Function>(), events = new Map<string, number>();
       let next = 0;
+      w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
       w.__TAURI_INTERNALS__ = {
         transformCallback: (callback: Function) => { callbacks.set(++next, callback); return next; },
         unregisterCallback: (id: number) => callbacks.delete(id),
@@ -49,7 +52,8 @@ for (const engine of [chromium, webkit]) {
       w.sendNativeEvent = (event: string, payload: unknown) => callbacks.get(events.get(event)!)?.({ event, payload });
     }, library);
     const errors: string[] = [];
-    page.on("pageerror", (error) => errors.push(error.message));
+    page.on("console", msg => { if (msg.type() === "error") console.error(msg.text()); });
+    page.on("pageerror", (error) => { errors.push(error.message); console.error(error.message); });
     await page.goto(process.argv[2] ?? "http://localhost:5393/");
     await page.waitForSelector(".app.ready");
     await page.evaluate(async () => {
@@ -108,13 +112,37 @@ for (const engine of [chromium, webkit]) {
       return [...context.getImageData(pixel.x, pixel.y, 1, 1).data];
     }, { png, pixel });
     assert.ok(rendered[0] > 80 && rendered[0] < 245 && rendered[0] === rendered[1], "gray selection paints above the editor background");
+    await page.evaluate(async () => {
+      const { diagnosticMarkers } = await import(String("/src/lib/editor/diagnosticMarkers.ts"));
+      const { monaco } = await import(String("/src/lib/editor/monaco.ts"));
+      const editor = (window as any).testEditor;
+      editor.updateOptions({ scrollbar: { verticalScrollbarSize: 10 }, overviewRulerLanes: 0 });
+      const model = monaco.editor.createModel(editor.getValue(), "plaintext");
+      editor.setModel(null);
+      (window as any).markerOverlay = diagnosticMarkers(editor, () => [{ title: "Test fix", run: () => { (window as any).fixApplied = true; } }]);
+      editor.setModel(model);
+      monaco.editor.setModelMarkers(editor.getModel(), "test", [{ startLineNumber: 3, startColumn: 2, endLineNumber: 3, endColumn: 4, message: "Test incident", severity: monaco.MarkerSeverity.Error }]);
+    });
+    const marker = page.locator("#test-editor .tw-diagnostic-marker");
+    await marker.waitFor();
+    assert.equal(await marker.evaluate(el => el.getBoundingClientRect().width), 10);
+    await marker.hover();
+    await page.locator(".tw-diagnostic-popup").filter({ hasText: "Test incident" }).waitFor();
+    await page.getByRole("button", { name: "Test fix", exact: true }).click();
+    assert.equal(await page.evaluate(() => (window as any).fixApplied), true);
+    await marker.click();
+    assert.deepEqual(await page.evaluate(() => { const p = (window as any).testEditor.getPosition(); return [p.lineNumber, p.column]; }), [3, 2]);
+    await page.evaluate(() => (window as any).markerOverlay.dispose());
     if (process.env.TYPEWRIGHT_UI_SCREENSHOT) await page.screenshot({ path: `${process.env.TYPEWRIGHT_UI_SCREENSHOT}-${engine.name()}.png` });
     await page.evaluate(async () => {
       (window as any).testEditor.dispose();
       document.getElementById("test-editor")!.remove();
       (await import(String("/src/lib/app.ts"))).showSettings("packages");
     });
-    await page.getByText("Installed", { exact: true }).waitFor();
+    await page.getByText("Installed", { exact: true }).waitFor().catch(async error => {
+      console.error("Settings at timeout:", await page.locator("body").innerText());
+      throw error;
+    });
     await page.evaluate(async () => {
       const app = await import(String("/src/lib/app.ts"));
       const spaces = await import(String("/src/lib/spaces.ts"));
@@ -123,6 +151,14 @@ for (const engine of [chromium, webkit]) {
     });
     const rect = await page.locator(".sidebar").boundingBox();
     assert.ok(rect);
+    await page.waitForTimeout(400);
+    assert.equal(await page.locator(".window-control").count(), 0, "Only AppKit renders window buttons");
+    const anchor = await page.locator(".window-controls").boundingBox();
+    assert.ok(anchor);
+    const nativeRect = nativeButtonRects.at(-1)!;
+    assert.ok(Math.abs(nativeRect.x - anchor.x) < 1 && Math.abs(nativeRect.y - anchor.y) < 1);
+    assert.equal(nativeRect.width, anchor.width);
+    assert.equal(nativeRect.height, anchor.height);
     const send = (phase: number, dx = 0, momentum = 0) => page.evaluate((event) => (window as any).sendNativeEvent("scroll-phase", event), { phase, momentum, dx, dy: 0, x: rect.x + 30, y: rect.y + 100 });
     await send(1);
     for (const delta of [50, 20, 10, 5]) await send(4, delta);
@@ -134,12 +170,56 @@ for (const engine of [chromium, webkit]) {
     await send(8);
     assert.equal(await page.evaluate(async () => (await import(String("/src/lib/app.ts"))).swipe()), null);
 
+    await page.evaluate(async () => {
+      const settings = await import(String("/src/lib/settings.ts"));
+      const app = await import(String("/src/lib/app.ts"));
+      const storage = await import(String("/src/lib/storage.ts"));
+      const spaces = await import(String("/src/lib/spaces.ts"));
+      app.closeSpaces();
+      settings.setSettings("sidebarVisible", false);
+      await storage.writeFile(spaces.spacePath(app.workspace()!.folder, "transfer.txt"), new TextEncoder().encode("Cross-space text"));
+      await app.workspace()!.reloadTree();
+      await spaces.createSpace("Destination", false);
+      window.dispatchEvent(new CustomEvent("desktop-pointer", { detail: { x: 3, y: 160 } }));
+    });
+    await page.waitForFunction(() => document.querySelector(".sidebar")!.classList.contains("shown"));
+    const card = await page.locator(".sidebar").boundingBox();
+    assert.ok(card);
+    await page.mouse.move(card.x + card.width + 12, card.y + 160);
+    await page.waitForTimeout(450);
+    assert.ok(await page.locator(".sidebar").evaluate(el => el.classList.contains("shown")), "Invisible right buffer holds the card open");
+    await page.evaluate(() => {
+      const data = new DataTransfer();
+      const row = [...document.querySelectorAll<HTMLElement>(".sidebar-layer.files .tree-row")].find(el => el.title === "transfer.txt")!;
+      row.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer: data }));
+      (window as any).fileTransfer = data;
+      const tree = document.querySelector(".sidebar-layer.files .tree")!;
+      tree.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: data }));
+      if (tree.classList.contains("drop-target")) throw new Error("Root drops must not highlight the whole file tree");
+      document.querySelector(".sidebar-layer.files .sidebar-header")!.dispatchEvent(new DragEvent("dragenter", { bubbles: true, cancelable: true, dataTransfer: data }));
+    });
+    await page.waitForFunction(async () => (await import(String("/src/lib/app.ts"))).spacesOpen());
+    await page.waitForTimeout(400);
+    await page.evaluate(() => {
+      const row = [...document.querySelectorAll<HTMLElement>(".space-row")].find(el => el.textContent?.includes("Destination"))!;
+      row.dispatchEvent(new DragEvent("dragover", { bubbles: true, cancelable: true, dataTransfer: (window as any).fileTransfer }));
+      row.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: (window as any).fileTransfer }));
+    });
+    await page.waitForFunction(async () => {
+      const fs = await import(String("/src/lib/storage.ts"));
+      return await fs.exists("spaces/Destination/transfer.txt") && !await fs.exists("spaces/Gesture test/transfer.txt");
+    });
+    await page.evaluate(async () => { const app = await import(String("/src/lib/app.ts")); await app.workspace()!.fileUndo.undo(); });
+    await page.waitForFunction(async () => {
+      const fs = await import(String("/src/lib/storage.ts"));
+      return await fs.exists("spaces/Gesture test/transfer.txt") && !await fs.exists("spaces/Destination/transfer.txt");
+    });
     // Docked dev tools resize the viewport; both transitions must leave the editor usable.
     await page.setViewportSize({ width: 850, height: 620 });
     await page.setViewportSize({ width: 1280, height: 820 });
     await page.evaluate(async () => { (await import(/* @vite-ignore */ String("/src/lib/app.ts"))).closeSettings(); });
     await page.waitForSelector(".sidebar");
     assert.deepEqual(errors, [], `${engine.name()} page errors`);
-    console.log(`${engine.name()}: rectangle, gray selection, Packages, native scroll phases and resize passed`);
+    console.log(`${engine.name()}: editor gestures, diagnostic interactions, sidebar hover, cross-space move/undo and resize passed`);
   } finally { await browser.close(); await fs.rm(library, { recursive: true }); }
 }

@@ -233,6 +233,17 @@ final class ColumnSelectionTests: XCTestCase {
         XCTAssertEqual(missed.carets, [.init(0), .init(11), .init(15)])
     }
 
+    func testZeroWidthColumnKeepsOnlyRowsWithInsertionPositions() {
+        let tv = editor("abcdefghij\nabc\nabcdefghij")
+        tv.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
+        let start = insertionPoint(tv, at: 6)
+        let end = point(tv, at: 21, x: start.x)
+        XCTAssertEqual(tv.columnCarets(from: start, to: end).carets, [.init(6), .init(21)])
+        let between = NSPoint(x: start.x + tv.columnWidth * 0.2, y: start.y)
+        XCTAssertEqual(tv.columnCarets(from: between, to: NSPoint(x: between.x, y: end.y)).carets,
+                       [.init(6), .init(21)])
+    }
+
     private func insertionPoint(_ tv: TypstTextView, at index: Int) -> NSPoint {
         let layout = tv.layoutManager!, container = tv.textContainer!
         layout.ensureLayout(for: container)
