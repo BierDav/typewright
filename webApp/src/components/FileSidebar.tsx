@@ -1,8 +1,8 @@
-import { createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
-import { alert, copyText, isMac, openSpace, prompt, setOverlay, showHistory, showRecentlyDeleted, toggleSpaces } from "~/lib/app";
+import { onCleanup, createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
+import { alert, copyText, isMac, openSpace, prompt, setOverlay, showHistory, showRecentlyDeleted, toggleSpaces, setSpacesOpen } from "~/lib/app";
 import { setSettings, settings } from "~/lib/settings";
 import * as commands from "~/lib/commands";
-import { pickFiles, readDrop } from "~/lib/drop";
+import { pickFiles } from "~/lib/drop";
 import { isPreviewable, mimeType } from "~/lib/kinds";
 import { cleanName, download, renameSpace, spacePath, zipSpace } from "~/lib/spaces";
 import * as fs from "~/lib/storage";
@@ -13,7 +13,7 @@ import { SidebarToggle } from "./Sidebar";
 import { type MenuItem, showMenu } from "./Menu";
 import { SyncBadge } from "./SyncBadge";
 
-const DRAG_TYPE = "application/x-typewright-path";
+import { FILE_DRAG as DRAG_TYPE, FILE_ORIGIN, acceptsFiles, dropFiles } from "~/lib/fileDrop";
 
 function NodeIcon(props: { node: FileNode }): JSX.Element {
   return (
@@ -83,6 +83,14 @@ export default function FileSidebar(props: { workspace: Workspace }) {
   }
 
   let tree: HTMLDivElement | undefined;
+  let upTimer: ReturnType<typeof setTimeout> | undefined;
+  const cancelUp = () => { clearTimeout(upTimer); upTimer = undefined; };
+  onCleanup(cancelUp);
+  function hoverUp(event: DragEvent) {
+    if (!acceptsFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    if (!upTimer) upTimer = setTimeout(() => { setSpacesOpen(true); upTimer = undefined; }, 600);
+  }
 
   /** After a change made in the tree, ⌘Z there undoes it. */
   function focusTree() {
@@ -176,9 +184,8 @@ export default function FileSidebar(props: { workspace: Workspace }) {
     event.preventDefault();
     event.stopPropagation();
     setDropTarget(null);
-    const moved = event.dataTransfer?.getData(DRAG_TYPE);
-    if (moved) await ws.move(moved, dir);
-    else if (event.dataTransfer) await ws.importFiles(dir, await readDrop(event.dataTransfer));
+    cancelUp();
+    if (event.dataTransfer) await dropFiles(event.dataTransfer, ws.folder, dir);
     focusTree();
   }
 
@@ -216,7 +223,12 @@ export default function FileSidebar(props: { workspace: Workspace }) {
           }}
           style={{ "padding-left": `${10 + rowProps.depth * 14}px` }}
           draggable={true}
-          onDragStart={(e) => e.dataTransfer?.setData(DRAG_TYPE, node.path)}
+          onDragStart={(e) => {
+            e.stopPropagation();
+            e.dataTransfer?.setData(DRAG_TYPE, node.path);
+            e.dataTransfer?.setData(FILE_ORIGIN, ws.folder);
+            if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+          }}
           {...folderDrop}
           onClick={() => (node.children ? ws.toggleExpanded(node.path) : void ws.select(node.path))}
           onDblClick={() => !node.children && ws.previewSelected(node.path)}
@@ -277,7 +289,7 @@ export default function FileSidebar(props: { workspace: Workspace }) {
 
   return (
     <div class="sidebar-content">
-      <header class="sidebar-header">
+      <header class="sidebar-header" onDragEnter={hoverUp} onDragOver={hoverUp} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) cancelUp(); }} onDrop={cancelUp}>
         <div class="space-header" classList={{ "drop-target": dropTarget() === "" }} {...dropProps("")} onContextMenu={(e) => showMenu(e, spaceMenu())}>
           <button class="space-title" title="Spaces" onClick={() => toggleSpaces()} onDblClick={() => void renameCurrentSpace(ws)}>
             <span class="row-icon">
@@ -296,7 +308,6 @@ export default function FileSidebar(props: { workspace: Workspace }) {
         ref={tree}
         tabIndex={-1}
         aria-label="Files"
-        classList={{ "drop-target": dropTarget() === "" }}
         {...dropProps("")}
         onKeyDown={onTreeKey}
         onMouseDown={() => focusTree()}

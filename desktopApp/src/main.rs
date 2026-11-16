@@ -177,10 +177,10 @@ fn main() {
             let mut builder = tauri::WebviewWindowBuilder::from_config(app, &window_config)?
                 .initialization_script(format!("window.__TYPEWRIGHT_NATIVE__ = {config};"));
             #[cfg(target_os = "macos")]
-            { builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(tauri::LogicalPosition::new(20., 20.)); }
+            { builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true); }
             let handle = app.handle().clone();
             builder = builder.on_navigation(move |url| {
-                if matches!(url.scheme(), "tauri" | "blob") || matches!(url.host_str(), Some("localhost" | "tauri.localhost")) { return true; }
+                if internal_navigation(url) { return true; }
                 if matches!(url.scheme(), "https" | "http" | "mailto") { let _ = handle.opener().open_url(url.to_string(), None::<&str>); }
                 false
             });
@@ -221,4 +221,25 @@ fn hover_buttons(window: tauri::WebviewWindow, x: f64, y: f64, width: f64, heigh
     mac::hover_buttons(window, x, y, width, height);
     #[cfg(not(target_os = "macos"))]
     let _ = (window, x, y, width, height);
+}
+
+fn internal_navigation(url: &tauri::Url) -> bool {
+    matches!(url.as_str(), "about:blank" | "about:srcdoc")
+        || matches!(url.scheme(), "tauri" | "blob")
+        || matches!(url.host_str(), Some("localhost" | "tauri.localhost"))
+}
+
+#[cfg(test)]
+mod navigation_tests {
+    use super::internal_navigation;
+
+    #[test]
+    fn allows_preview_frames_without_opening_external_navigation() {
+        for url in ["about:blank", "about:srcdoc", "http://localhost:5392/", "tauri://localhost/"] {
+            assert!(internal_navigation(&tauri::Url::parse(url).unwrap()), "{url}");
+        }
+        for url in ["https://example.com/", "mailto:test@example.com", "about:config"] {
+            assert!(!internal_navigation(&tauri::Url::parse(url).unwrap()), "{url}");
+        }
+    }
 }

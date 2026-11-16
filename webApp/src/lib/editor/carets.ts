@@ -33,6 +33,7 @@ export function carets(editor: CodeEditor, modClick: (offset: number) => void): 
   let rectangleFrame = 0;
   const fallback = (event: PointerEvent) => {
     if (!rectangle || !event.buttons) return;
+    cancelAnimationFrame(rectangleFrame);
     const origin = rectangle;
     const target = positionAt(event);
     if (!target || (event.clientX === origin.x && event.clientY === origin.y)) return;
@@ -42,7 +43,7 @@ export function carets(editor: CodeEditor, modClick: (offset: number) => void): 
     const containsText = [...host.querySelectorAll(".view-line")].some((line) => {
       const range = document.createRange();
       range.selectNodeContents(line);
-      return [...range.getClientRects()].some((box) => box.width > 0 && box.right > left && box.left <= right && box.bottom > top && box.top < bottom);
+      return [...range.getClientRects()].some((box) => box.right >= left && box.left <= right && box.bottom > top && box.top < bottom);
     });
     if (containsText) return;
     cancelAnimationFrame(rectangleFrame);

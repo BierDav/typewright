@@ -1,4 +1,4 @@
-import { createSignal, For, Show } from "solid-js";
+import { onCleanup, createSignal, For, Show } from "solid-js";
 import { choose, closeSpaces, confirm, openSpace, prompt, setOverlay, settingsTab, showRecentlyDeleted, showSettings, toast, workspace } from "~/lib/app";
 import * as commands from "~/lib/commands";
 import { pickFiles, stripTopFolder } from "~/lib/drop";
@@ -8,6 +8,7 @@ import * as syncService from "~/lib/sync";
 import { sync } from "~/lib/sync";
 import { ArrowUpRight, Cloud, CloudOff, Download, Folder, FolderPlus, Link, Pencil, Plus, Settings, SquareStack, Trash2, Upload, UserPlus, Users } from "./icons";
 import { SyncBadge } from "./SyncBadge";
+import { acceptsFiles, dropFiles } from "~/lib/fileDrop";
 import { renameCurrentSpace } from "./FileSidebar";
 import { type MenuItem, showMenu } from "./Menu";
 
@@ -128,6 +129,8 @@ export async function fetchSpace(share: syncService.AccountShare) {
 export default function SpacesSidebar() {
   const [dragging, setDragging] = createSignal<string | null>(null);
   const [over, setOver] = createSignal<number | null>(null);
+  const [fileOver, setFileOver] = createSignal<string | null>(null);
+  onCleanup(() => setFileOver(null));
 
   return (
     <div class="sidebar-content">
@@ -139,7 +142,7 @@ export default function SpacesSidebar() {
           {(folder, index) => (
             <div
               class="tree-row space-row"
-              classList={{ selected: workspace()?.folder === folder && !settingsTab(), "drop-before": over() === index() && dragging() !== folder }}
+              classList={{ "drop-target": fileOver() === folder, selected: workspace()?.folder === folder && !settingsTab(), "drop-before": over() === index() && dragging() !== folder }}
               draggable={true}
               onClick={() => openSpace(folder)}
               onDragStart={(e) => {
@@ -147,12 +150,22 @@ export default function SpacesSidebar() {
                 e.dataTransfer!.effectAllowed = "move";
               }}
               onDragOver={(e) => {
+                if (acceptsFiles(e.dataTransfer)) {
+                  e.preventDefault(); e.stopPropagation(); setFileOver(folder); return;
+                }
                 if (!dragging()) return;
                 e.preventDefault();
                 setOver(index());
               }}
+              onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFileOver(null); }}
               onDrop={(e) => {
                 e.preventDefault();
+                e.stopPropagation();
+                setFileOver(null);
+                if (e.dataTransfer && acceptsFiles(e.dataTransfer)) {
+                  void dropFiles(e.dataTransfer, folder).catch(error => console.error(error));
+                  return;
+                }
                 const moved = dragging();
                 if (moved) moveSpace(moved, index() > spaces.names.indexOf(moved) ? index() - 1 : index());
                 setDragging(null);

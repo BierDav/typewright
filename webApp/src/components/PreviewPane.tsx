@@ -4,10 +4,10 @@ import * as commands from "~/lib/commands";
 import { compiler } from "~/lib/compiler";
 import { isDark, type RenderMode, setSettings, settings } from "~/lib/settings";
 import type { Workspace } from "~/lib/workspace";
-import { isMarkdown, isPreviewable } from "~/lib/kinds";
+import { isMarkdown } from "~/lib/kinds";
 import { basename, readText, join } from "~/lib/storage";
 import { Ellipsis, Moon, Sun, ZoomIn, ZoomOut } from "./icons";
-import { type MenuItem, showMenu } from "./Menu";
+import { type MenuItem, menuOpen, showMenu } from "./Menu";
 
 const ZOOMS = [0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 
@@ -62,10 +62,11 @@ function htmlPage(html: string): string {
   const dark = settings.previewDark && isDark();
   html = html.replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi, (_, start, css, end) =>
     start + css.replace(/\(prefers-color-scheme:\s*(dark|light)\)/gi, (_: string, scheme: string) => scheme.toLowerCase() === (dark ? "dark" : "light") ? "(min-width: 0px)" : "(max-width: -1px)") + end);
-  const head = /<head[^>]*>/i.exec(html);
+  // The preview setting must follow the document's color-scheme declaration.
+  const head = /<\/head\s*>/i.exec(html);
   if (!head) return FONT_SCRIPT + html;
-  const at = head.index + head[0].length;
-  return html.slice(0, at) + `<style>:root { color-scheme: ${settings.previewDark && isDark() ? "dark" : "light"}; }</style>` + FONT_SCRIPT + html.slice(at);
+  const at = head.index;
+  return html.slice(0, at) + `<style>:root { color-scheme: ${settings.previewDark && isDark() ? "dark" : "light"} !important; }</style>` + FONT_SCRIPT + html.slice(at);
 }
 
 // Mobile browsers have no inline PDF viewer and leave the frame blank.
@@ -91,7 +92,8 @@ export default function PreviewPane(props: { workspace: Workspace }) {
   const [page, setPage] = createSignal(0);
   const [marker, setMarker] = createSignal<{ page: number; x: number; y: number } | null>(null);
   const pdfUrl = blobUrl(() => ws.state.pdf, "application/pdf");
-  const previewable = createMemo(() => ws.files().filter((f) => isPreviewable(f.path)));
+  const [previewMenuOpen, setPreviewMenuOpen] = createSignal(false);
+  createEffect(() => { if (!menuOpen()) setPreviewMenuOpen(false); });
 
   let htmlFrame: HTMLIFrameElement | undefined;
   // Fonts downloaded or added while the page shows.
@@ -215,11 +217,6 @@ export default function PreviewPane(props: { workspace: Workspace }) {
       }
       items.push({ separator: true });
     }
-    if (previewable().length > 1) {
-      items.push({ header: "Preview" });
-      for (const f of previewable()) items.push({ label: f.path, checked: f.path === file(), action: () => ws.setPreview(f.path) });
-      items.push({ separator: true });
-    }
     if (isTypst() && settings.renderMode === "html") items.push({ label: "Dark Mode", checked: settings.previewDark, action: () => setSettings("previewDark", (v) => !v) }, { separator: true });
     if (isTypst()) items.push({ label: "Export PDF…", action: () => void commands.exportPDF() });
     items.push({ label: ws.state.previewMode === "pinned" ? "Unpin Preview" : "Pin Preview", action: () => (ws.state.previewMode === "pinned" ? ws.followSelection() : ws.setPreview(file()!)) });
@@ -329,7 +326,7 @@ export default function PreviewPane(props: { workspace: Workspace }) {
         </Switch>
       </div>
       {/* Like the Mac app's floating bar: a glass capsule at the bottom, shown while the pointer is over the preview. */}
-      <div class="floating-bar glass-capsule">
+      <div class="floating-bar glass-capsule" classList={{ "menu-open": previewMenuOpen() && menuOpen() }}>
         <Show when={zoomable()}>
           <button class="icon-button" title="Zoom out" onClick={() => step(-1)}>
             <ZoomOut size={15} />
@@ -363,7 +360,7 @@ export default function PreviewPane(props: { workspace: Workspace }) {
             </Show>
           </button>
         </Show>
-        <button class="icon-button" title="More" onClick={(e) => showMenu(e, moreMenu())}>
+        <button class="icon-button" title="More" onClick={(e) => { showMenu(e, moreMenu()); setPreviewMenuOpen(true); }}>
           <Ellipsis size={15} />
         </button>
       </div>

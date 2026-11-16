@@ -487,7 +487,7 @@ export class Workspace {
     return items;
   }
 
-  private async forgetRemoved(paths: string[]) {
+  async forgetRemoved(paths: string[]) {
     const gone = (p: string) => paths.some((path) => p === path || p.startsWith(`${path}/`));
     for (const p of [...this.buffers.keys()]) if (gone(p)) this.buffers.delete(p);
     for (const p of [...this.dirty]) if (gone(p)) this.dirty.delete(p);

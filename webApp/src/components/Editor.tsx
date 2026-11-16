@@ -1,4 +1,5 @@
 import { initVimMode } from "monaco-vim";
+import { diagnosticMarkers } from "~/lib/editor/diagnosticMarkers";
 import { connectedSelection } from "~/lib/editor/selection";
 import { createEffect, on, onCleanup, onMount } from "solid-js";
 import { isMac, setEditorView, shortcut } from "~/lib/app";
@@ -6,6 +7,8 @@ import * as commands from "~/lib/commands";
 import { registerColors } from "~/lib/editor/colors";
 import { registerFolding } from "~/lib/editor/folding";
 import { typstHighlighting } from "~/lib/editor/highlight";
+import { softWrapHints } from "~/lib/editor/softWrapHints";
+import { wrapGuide } from "~/lib/editor/wrapGuide";
 import { carets } from "~/lib/editor/carets";
 import { goToDefinition, registerTypst, typstEditor } from "~/lib/editor/language";
 import { liveEditing } from "~/lib/editor/live";
@@ -229,7 +232,8 @@ export default function Editor(props: { workspace: Workspace }) {
     editor = monaco.editor.create(host, {
       model: null,
       automaticLayout: true,
-      fontFamily: mono,
+      fontFamily: '"JetBrains Mono", ' + mono,
+      fontWeight: "600",
       fontSize: settings.fontSize,
       lineHeight: 1.55,
       padding: { top: 12 },
@@ -262,6 +266,7 @@ export default function Editor(props: { workspace: Workspace }) {
       cursorSmoothCaretAnimation: "on",
       cursorBlinking: "smooth",
       overviewRulerBorder: false,
+      overviewRulerLanes: 0,
       hideCursorInOverviewRuler: true,
       scrollbar: { useShadows: false, verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
       tabSize: 2,
@@ -279,9 +284,16 @@ export default function Editor(props: { workspace: Workspace }) {
       editor!.addAction({ id: `typewright.${id}`, label: id, keybindings, precondition, run });
     disposables.push(
       connectedSelection(editor),
+      wrapGuide(editor),
+      softWrapHints(editor),
       ...registerTypst(context),
       registerColors(),
       registerFolding(),
+      diagnosticMarkers(editor, marker => {
+        const font = /^unknown font family: (.+)$/.exec(marker.message)?.[1]?.trim();
+        const family = font ? googleFont(font)?.family : undefined;
+        return family ? [{ title: `Install “${family}” from Google Fonts`, run: async () => { await downloadFont(family); await ws.updateFonts(); } }] : [];
+      }),
       ...typing(editor, () => syntaxOf(current)),
       ...typstEditor(editor, context),
       // ⌘-click (Ctrl-click elsewhere) opens the definition.
@@ -370,6 +382,15 @@ export default function Editor(props: { workspace: Workspace }) {
     ws.currentText = () => (editor?.getModel() && current === ws.state.selected ? editor.getModel()!.getValue() : ws.state.text);
     show(ws.state.selected, ws.state.text);
     editor.focus();
+    // Monaco caches fallback metrics if it measures before the bundled fonts load.
+    void Promise.all([
+      document.fonts.load('600 14px "JetBrains Mono"'),
+      document.fonts.load('700 14px "JetBrains Mono"'),
+    ]).then(() => {
+      if (!host.isConnected) return;
+      monaco.editor.remeasureFonts();
+      editor?.render(true);
+    });
   });
 
   onCleanup(() => {
@@ -466,6 +487,15 @@ export default function Editor(props: { workspace: Workspace }) {
     editor.setSelection(range(model, from, to));
     editor.revealRangeInCenter(range(model, from, to));
     editor.focus();
+    // Monaco caches fallback metrics if it measures before the bundled fonts load.
+    void Promise.all([
+      document.fonts.load('600 14px "JetBrains Mono"'),
+      document.fonts.load('700 14px "JetBrains Mono"'),
+    ]).then(() => {
+      if (!host.isConnected) return;
+      monaco.editor.remeasureFonts();
+      editor?.render(true);
+    });
   });
 
   return (

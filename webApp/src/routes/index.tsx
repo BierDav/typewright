@@ -4,7 +4,7 @@ import Dialogs from "~/components/Dialogs";
 import Editor from "~/components/Editor";
 import FileViewer from "~/components/FileViewer";
 import { File as FileIcon, Link, Plus, Upload } from "~/components/icons";
-import { MenuHost } from "~/components/Menu";
+import { menuOpen, MenuHost } from "~/components/Menu";
 import PreviewPane from "~/components/PreviewPane";
 import RecentlyDeleted from "~/components/RecentlyDeleted";
 import FileHistory from "~/components/FileHistory";
@@ -13,7 +13,7 @@ import SettingsPage from "~/components/Settings";
 import Sidebar from "~/components/Sidebar";
 import { importFolder, importZip, newSpace } from "~/components/SpacesSidebar";
 import StatusBar, { Issues } from "~/components/StatusBar";
-import { alert, closeSpaces, isMac, SPACES_EXTRA, lastSpace, openSpace, overlay, PENDING_JOIN, setOverlay, settingsTab, showSettings, spacesProgress, toggleSidebar, toggleSpaces, workspace } from "~/lib/app";
+import { alert, dialogs, closeSpaces, isMac, SPACES_EXTRA, lastSpace, openSpace, overlay, PENDING_JOIN, setOverlay, settingsTab, showSettings, spacesOpen, spacesProgress, toggleSidebar, toggleSpaces, workspace } from "~/lib/app";
 import * as commands from "~/lib/commands";
 import { compiler } from "~/lib/compiler";
 import { loadIdentity } from "~/lib/identity";
@@ -122,6 +122,12 @@ export default function Home() {
   const [ready, setReady] = createSignal(false);
 
   function onKey(event: KeyboardEvent) {
+    if (event.key === "Escape" && spacesOpen() && workspace() && !overlay() && !menuOpen() && !dialogs.length) {
+      closeSpaces();
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
     const mod = isMac ? event.metaKey : event.ctrlKey;
     if (!mod) return;
     const key = event.code;

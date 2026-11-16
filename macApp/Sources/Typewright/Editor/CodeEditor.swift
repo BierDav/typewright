@@ -1046,7 +1046,7 @@ final class TypstTextView: NSTextView, NSLayoutManagerDelegate {
         drawSelections(in: rect)
         if let x = guideX, x < bounds.maxX {
             let active = isDraggingGuide || guideHovered
-            (active ? NSColor.controlAccentColor.withAlphaComponent(0.7) : NSColor.separatorColor).setFill()
+            (active ? NSColor.controlAccentColor.withAlphaComponent(0.35) : NSColor.separatorColor).setFill()
             NSRect(x: x.rounded(), y: rect.minY, width: active ? 2 : 1, height: rect.height).fill()
         }
         func boxes(_ ranges: [NSRange]) -> [NSRect] {

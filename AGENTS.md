@@ -4,6 +4,7 @@ Native macOS Typst editor (SwiftUI + AppKit, macOS 26+, Liquid Glass). Edist is 
 
 ## Rules
 
+- Default to `desktopApp/` for requested app changes, including its shared UI in `webApp/`. Only target `macApp/` when explicitly requested; this default also applies to bug reports and screenshots without a named platform.
 - No markdown files besides `README.md` and `AGENTS.md`. Do not write docs or memory files.
 - Keep code comments short (one line, explain why, not what).
 - Match surrounding code style. Prefer native Apple controls and look over custom designs.
