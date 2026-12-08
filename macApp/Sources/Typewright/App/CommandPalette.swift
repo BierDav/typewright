@@ -470,7 +470,7 @@ struct CommandPalette: View {
         let all = SpaceList.all
         if !SpaceMigration.externalSpaces(all, repository: SpaceList.repository).isEmpty {
             items.append(PaletteItem(id: "spaces.importExternal", title: "Import External Spaces…",
-                                     subtitle: "Move spaces into the library for history and device sync", icon: "square.and.arrow.down", section: "Spaces",
+                                     subtitle: "Move spaces into the library for history", icon: "square.and.arrow.down", section: "Spaces",
                                      keywords: ["migrate", "migration", "external folders", "library", "history"],
                                      action: .run { DispatchQueue.main.async { SpaceMigration.show() } }))
         }
@@ -551,14 +551,9 @@ struct CommandPalette: View {
         typealias Source = (journal: UndoJournal, text: () -> String?, run: () -> Void, section: String)
         var sources: [Source] = []
         if let editor {
-            let journal: UndoJournal?
-            if let live = workspace?.live, live.isActive { journal = live.journal }
-            else { journal = (editor.undoManager as? ActionUndoManager)?.journal }
-            if let journal {
+            if let journal = (editor.undoManager as? ActionUndoManager)?.journal {
                 sources.append((journal, { editor.string }, {
-                    if let live = workspace?.live, live.isActive {
-                        _ = live.undo(redo: redo)
-                    } else if redo { editor.undoManager?.redo() } else { editor.undoManager?.undo() }
+                    if redo { editor.undoManager?.redo() } else { editor.undoManager?.undo() }
                     editor.onDidUndo?(redo, editor.string)
                 }, "Editor"))
             }
@@ -583,12 +578,7 @@ struct CommandPalette: View {
             for source in sources {
                 guard let entry = entries(source).first(where: { $0.id.uuidString == id }) else { continue }
                 selection.detail = entry.detail ?? entry.name
-                if source.section == "Editor", workspace?.live.isActive == true {
-                    selection.detail = "Original edit on this device"
-                    selection.before = redo ? entry.before : entry.after
-                } else {
-                    selection.before = source.text() ?? (redo ? entry.before : entry.after)
-                }
+                selection.before = source.text() ?? (redo ? entry.before : entry.after)
                 selection.after = redo ? entry.after : entry.before
             }
         }, preview: {
@@ -681,7 +671,7 @@ struct CommandPalette: View {
             }
             if SpaceRepository.shared.hasConflict(file) {
                 items.append(PaletteItem(id: "file.conflict", title: "Resolve Conflict in \(name)…", icon: "arrow.triangle.merge",
-                                         section: "File", keywords: ["merge", "sync"],
+                                         section: "File", keywords: ["merge"],
                                          action: .run { FileHistory.resolve(file, in: ws) }))
             }
             items.append(PaletteItem(id: "file.rename", title: "Rename \(name)…", icon: "pencil", section: "File",
@@ -695,12 +685,6 @@ struct CommandPalette: View {
             items.append(PaletteItem(id: "file.copy", title: "Copy \(name) to…", icon: "doc.on.doc", section: "File",
                                      action: .page(PalettePage(title: "Copy \(name)", placeholder: "Choose a folder…",
                                                                kind: .list { moveTargets(file, ws, copy: true) }))))
-            if SpaceList.isInRepository(ws.root) {
-                items.append(PaletteItem(id: "file.invite", title: "Share Current File…", subtitle: name,
-                                         icon: "person.badge.plus", section: "File", keywords: ["share", "invite", "collaborate", "link", "sync"],
-                                         action: .run { DispatchQueue.main.async { Invites.share(file) } }))
-
-            }
             let inLibrary = SpaceList.isInRepository(ws.root)
             items.append(PaletteItem(id: "file.delete", title: inLibrary ? "Delete \(name)" : "Move \(name) to Trash", icon: "trash",
                                      section: "File", keywords: ["delete", "remove", "trash"],
@@ -715,12 +699,6 @@ struct CommandPalette: View {
                                      action: .run { copyPath(file) }))
             items.append(PaletteItem(id: "file.rel", title: "Copy Relative Path of \(name)", icon: "doc.on.doc", section: "File",
                                      action: .run { copyPath(ws.relativePath(of: file)) }))
-        }
-        if SpaceList.isInRepository(ws.root) {
-            let folder = ws.selectedFile?.deletingLastPathComponent() ?? ws.root
-            items.append(PaletteItem(id: "folder.invite", title: "Share Current Folder…", subtitle: folder.lastPathComponent,
-                                     icon: "folder.badge.person.crop", section: "Space", keywords: ["share", "invite", "directory", "link", "sync"],
-                                     action: .run { DispatchQueue.main.async { Invites.share(folder) } }))
         }
         items.append(PaletteItem(id: "space.search", title: "Find in \(ws.name)", icon: "text.magnifyingglass", shortcut: keys.findInSpace.display,
                                  section: "Space", action: .run { DispatchQueue.main.async { state.overlay = .search(allSpaces: false) } }))
@@ -766,11 +744,6 @@ struct CommandPalette: View {
             items.append(PaletteItem(id: "space.forget", title: "Remove \(ws.name) from Spaces", icon: "trash", section: "Space",
                                      keywords: ["delete space", "remove space", "forget space"],
                                      action: .run { DispatchQueue.main.async { Opener.shared.forgetSpace(ws.root, in: state) } }))
-        }
-        if SpaceList.isInRepository(ws.root) {
-            items.append(PaletteItem(id: "space.invite", title: "Share \(ws.name)…", icon: "person.badge.plus", section: "Space",
-                                     keywords: ["share", "collaborate", "invite", "link", "sync"],
-                                     action: .run { DispatchQueue.main.async { Invites.share(ws.root) } }))
         }
         items.append(PaletteItem(id: "space.sidebar", title: state.sidebarVisible ? "Hide Sidebar" : "Show Sidebar",
                                  icon: "sidebar.left", shortcut: keys.sidebar.display, section: "Space",
@@ -953,7 +926,7 @@ struct CommandPalette: View {
                     ("Editor", "textformat", 1, ["font size", "cursor", "wrapping", "vim", "tinymist",
                                                 "keyboard shortcuts", "key bindings", "intellij"]),
                     ("Package", "shippingbox", 3, ["packages", "preview packages", "cache"]),
-                    ("Device", "arrow.triangle.2.circlepath", 4, ["sync", "devices", "passkey", "account"])]
+                    ("History", "clock.arrow.circlepath", 4, ["history", "spaces folder", "retention", "large files"])]
         items += tabs.map { name, icon, tab, keywords in
             PaletteItem(id: "settings.tab.\(tab)", title: "\(name) Settings…", icon: icon, section: "Settings",
                         keywords: keywords + ["preferences"], action: .run { SettingsWindowController.shared.show(tab: tab) })

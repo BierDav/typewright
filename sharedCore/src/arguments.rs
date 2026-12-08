@@ -5,14 +5,14 @@ const LOOKBACK: usize = 4000;
 
 /// A named argument of a call, like `unit` in `solve(x, unit: "min")`, and where its name stands.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Record))]
+#[derive(uniffi::Record)]
 pub struct NamedArgument {
     pub name: String,
     pub range: TextRange,
 }
 
 /// The named argument whose name or value `offset` is in; None for positional arguments and outside calls.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn named_argument(text: &str, offset: i32) -> Option<NamedArgument> {
     let t = Utf16::new(text);
     let at = t.clamp(offset);
@@ -60,7 +60,7 @@ pub fn named_argument(text: &str, offset: i32) -> Option<NamedArgument> {
 }
 
 /// The name of the function whose call's parentheses hold `offset`, like `grid` in `grid(columns: 2)`.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn callee_name(text: &str, offset: i32) -> Option<TextRange> {
     let t = Utf16::new(text);
     let at = t.clamp(offset);
@@ -93,7 +93,7 @@ pub fn callee_name(text: &str, offset: i32) -> Option<TextRange> {
 }
 
 /// The type a signature like `solve(approx: auto | bool, unit: str)` gives the parameter `name`.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn parameter_type(signature: &str, name: &str) -> Option<String> {
     let s = Utf16::new(signature);
     let needle = format!("{name}:");

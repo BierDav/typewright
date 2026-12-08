@@ -405,7 +405,7 @@ final class Opener {
 
     /// Asks in the command palette how a folder from outside becomes a space: copied into the library (and what
     /// becomes of the original) or listed where it is, as an external space. `done` gets the space.
-    /// `external` is off where the folder already is one, or only an import helps (sync).
+    /// `external` is off where the folder already is one.
     func askToImport(_ source: URL, in state: WindowState? = nil, external offersExternal: Bool = true,
                      done: @escaping (URL) -> Void = { _ in }) {
         let source = source.standardizedFileURL
@@ -418,7 +418,7 @@ final class Opener {
             })
         }
         let external = PaletteItem(id: "import.external", title: "Add as External Space",
-                                   subtitle: "Stays where it is: no history or device sync", icon: "arrow.up.forward.square",
+                                   subtitle: "Stays where it is: no history", icon: "arrow.up.forward.square",
                                    section: "Import “\(name)”", keywords: ["link", "external", "open in place"],
                                    action: .run { [weak self] in
             guard let space = self?.addExternal(source) else { return }
@@ -486,11 +486,10 @@ final class Opener {
         state.showDeletion(notice)
     }
 
-    /// The deletion itself, for `FileOperations`: windows showing the space close it, and its sync stops.
+    /// The deletion itself, for `FileOperations`: windows showing the space close it.
     func deleteSpaceNow(_ url: URL, message: String) async -> DeletedItem? {
         let windows = windows(showing: url)
         windows.forEach { $0.state.workspace?.flushSaves() }
-        // Its shares, nested ones too, stop through `SpaceRepository.didDelete`; undo brings them back.
         guard let item = await SpaceRepository.shared.delete([url], message: message)?.first else {
             PaletteDialog.message("Couldn't delete “\(url.lastPathComponent)”", detail: SpaceRepository.shared.lastError)
             return nil
@@ -528,7 +527,7 @@ final class Opener {
         }
     }
 
-    /// Renames a space's folder on disk; every window showing it, its saved state, its links and its sync follow along.
+    /// Renames a space's folder on disk; every window showing it, its saved state and its links follow along.
     @discardableResult
     func rename(space old: URL, to name: String, registersUndo: Bool = true) -> URL? {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -569,7 +568,7 @@ final class Opener {
         }
     }
 
-    /// Points windows, saved state and sync at a space's new folder.
+    /// Points windows and saved state at a space's new folder.
     func spaceMovedExternally(from old: URL, to target: URL) {
         SpaceLinks.shared.moved(from: old, to: target)
         relocate(windows(showing: old), from: old, to: target, external: true)

@@ -53,8 +53,6 @@ pub(crate) struct State {
     pub lfs: BTreeMap<String, LfsFile>,
     #[serde(default)]
     pub lfs_versions: BTreeMap<String, Vec<crate::lfs_history::Version>>,
-    #[serde(default)]
-    pub shares: BTreeMap<String, crate::nodes::ShareState>,
 }
 
 pub struct Repo {
@@ -362,48 +360,6 @@ impl Repo {
         }
         changed.sort();
         Ok(Committed { commit: committed, changed })
-    }
-
-    /// Writes `tree` into @ and commits it as `message`, assuming the disk already matches.
-    pub(crate) fn commit_tree(&mut self, tree: MergedTree, message: &str) -> Result<Option<String>> {
-        let repo = self.head()?;
-        let wc = self.wc_commit(&repo)?;
-        let name = self.workspace.workspace_name().to_owned();
-        let sig = self.signature();
-        let description = Self::description_for(&wc, message);
-        let parent_tree = wc.parent_tree(repo.as_ref()).block_on()?;
-        let mut tx = repo.start_transaction();
-        let mut_repo = tx.repo_mut();
-        let mut committed = None;
-        if tree.tree_ids_and_labels() != parent_tree.tree_ids_and_labels() {
-            let done = mut_repo
-                .rewrite_commit(&wc)
-                .set_tree(tree)
-                .set_description(description)
-                .set_author(sig.clone())
-                .set_committer(sig.clone())
-                .write()
-                .block_on()?;
-            mut_repo.rebase_descendants().block_on()?;
-            let next = mut_repo
-                .new_commit(vec![done.id().clone()], done.tree())
-                .set_author(sig.clone())
-                .set_committer(sig)
-                .write()
-                .block_on()?;
-            mut_repo.set_wc_commit(name.clone(), next.id().clone())?;
-            committed = Some(done.id().hex());
-        }
-        #[cfg(target_os = "macos")]
-        let _git_lock = self.export_git(&mut tx)?;
-        let new_repo = if tx.repo().has_changes() { tx.commit("typewright: sync").block_on()? } else { repo.clone() };
-        let id = new_repo.view().get_wc_commit_id(&name).ok_or_else(|| anyhow!("no working-copy commit"))?;
-        let new_wc = new_repo.store().get_commit(id)?;
-        let mut locked = self.workspace.start_working_copy_mutation().block_on()?;
-        locked.locked_wc().reset(&new_wc).block_on()?;
-        locked.finish(new_repo.op_id().clone()).block_on()?;
-        self.after_transaction(&repo, &new_repo)?;
-        Ok(committed)
     }
 }
 

@@ -24,7 +24,6 @@ as they were on disk.
 ";
 
 /// Waits briefly for another process's working-copy lock; `Busy` if it stays held.
-#[cfg(not(target_os = "wasi"))]
 fn wait_for_lock(workspace_root: &Path) -> Result<()> {
     let path = workspace_root.join(".jj/working_copy/working_copy.lock");
     for _ in 0..20 {
@@ -37,9 +36,6 @@ fn wait_for_lock(workspace_root: &Path) -> Result<()> {
     }
     Err(crate::repo::Busy.into())
 }
-
-#[cfg(target_os = "wasi")]
-fn wait_for_lock(_workspace_root: &Path) -> Result<()> { Ok(()) }
 
 impl Repo {
     /// Loads at head (merging concurrent operations) and makes our working copy fresh. Never loses disk content:

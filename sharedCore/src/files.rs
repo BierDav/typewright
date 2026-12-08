@@ -1,6 +1,14 @@
+/// Files above this many bytes are LFS files by default: kept out of jj's history as whole copies.
+pub const DEFAULT_LFS_THRESHOLD: f64 = 1_048_576.0;
+
+#[uniffi::export]
+pub fn default_lfs_threshold() -> f64 {
+    DEFAULT_LFS_THRESHOLD
+}
+
 /// How a space file is opened; `id` matches the Swift enum's raw values.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Enum))]
+#[derive(uniffi::Enum)]
 pub enum FileKind {
     Folder,
     Typst,
@@ -24,7 +32,7 @@ const KINDS: [FileKind; 8] = [
     FileKind::Binary,
 ];
 
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 impl FileKind {
     pub fn id(&self) -> String {
         self.name().to_string()
@@ -67,13 +75,13 @@ const IMAGE: &[&str] = &["png", "jpg", "jpeg", "gif", "webp", "heic", "heif", "t
 const BINARY: &[&str] = &["zip", "gz", "tar", "dmg", "mp3", "mp4", "mov", "wav"];
 
 /// The kind with the Swift enum's raw value `id`.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn file_kind_for_id(id: &str) -> Option<FileKind> {
     KINDS.into_iter().find(|kind| kind.name() == id)
 }
 
 /// None for unknown extensions; the caller sniffs the contents then.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn file_kind_for_extension(ext: &str) -> Option<FileKind> {
     let ext = ext.to_lowercase();
     let e = ext.as_str();
@@ -90,7 +98,7 @@ pub fn file_kind_for_extension(ext: &str) -> Option<FileKind> {
 }
 
 /// `path` relative to the space `root`, or None outside it.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn space_relative_path(path: &str, root: &str) -> Option<String> {
     let prefix = format!("{}/", root.trim_end_matches('/'));
     path.strip_prefix(&prefix).map(str::to_string)
@@ -98,13 +106,13 @@ pub fn space_relative_path(path: &str, root: &str) -> Option<String> {
 
 /// A new file's normalized path inside a space.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Record))]
+#[derive(uniffi::Record)]
 pub struct NewFilePath {
     pub path: String,
     pub adds_typ_extension: bool,
 }
 
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn new_file_path(input: &str) -> Option<NewFilePath> {
     let input = input.trim();
     if input.starts_with('/') || input.contains('\0') {
@@ -130,7 +138,7 @@ pub fn new_file_path(input: &str) -> Option<NewFilePath> {
     Some(NewFilePath { path, adds_typ_extension })
 }
 
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn file_folder_suggestions(input: &str, folders: Vec<String>) -> Vec<String> {
     let input = input.trim().to_lowercase();
     let mut matches: Vec<_> = folders.into_iter().map(|folder| format!("{}/", folder.trim_matches('/')))
@@ -159,7 +167,7 @@ pub fn unique_name(name: &str, ext: Option<&str>, exists: impl Fn(&str) -> bool)
 }
 
 /// The branch from a `.git/HEAD` file, or the short commit when detached.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn git_branch(head: &str) -> String {
     let reference = head.trim();
     match reference.strip_prefix("ref: refs/heads/") {

@@ -24,7 +24,6 @@ final class SettingsWindowController: NSWindowController {
         tabs.addTabViewItem(tab("Editor", "textformat", EditorSettings()))
         tabs.addTabViewItem(tab("Fonts", "character.textbox", FontSettings()))
         tabs.addTabViewItem(tab("Packages", "shippingbox", PackageSettings()))
-        tabs.addTabViewItem(tab("Devices", "arrow.triangle.2.circlepath", DeviceSettings()))
         // Taller, so the retention rules and Restore Defaults fit without scrolling.
         tabs.addTabViewItem(tab("History", "clock.arrow.circlepath", HistorySettings(), height: 620))
 
@@ -38,7 +37,7 @@ final class SettingsWindowController: NSWindowController {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Opens on a tab: 0 General, 1 Editor, 2 Fonts, 3 Packages, 4 Devices, 5 History.
+    /// Opens on a tab: 0 General, 1 Editor, 2 Fonts, 3 Packages, 4 History.
     func show(tab: Int) {
         (contentViewController as? NSTabViewController)?.selectedTabViewItemIndex = tab
         show()
