@@ -49,14 +49,6 @@ pub(crate) fn stage_bytes(path: &Path, bytes: &[u8], executable: bool) -> Result
     Ok(Staged { temp, target: path.to_owned() })
 }
 
-pub(crate) fn stage_copy(path: &Path, source: &Path, executable: bool) -> Result<Staged> {
-    let mut temp = temp_in(path.parent().unwrap_or(Path::new(".")))?;
-    let mut input = fs::File::open(source).with_context(|| format!("read {}", source.display()))?;
-    std::io::copy(&mut input, temp.as_file_mut())?;
-    set_executable(temp.as_file(), executable)?;
-    Ok(Staged { temp, target: path.to_owned() })
-}
-
 pub(crate) fn write_atomic(path: &Path, bytes: &[u8], executable: bool) -> Result<()> {
     stage_bytes(path, bytes, executable)?.commit()
 }
@@ -77,16 +69,3 @@ pub(crate) fn remove_and_prune(path: &Path, stop: &Path) -> Result<()> {
     }
     Ok(())
 }
-
-#[cfg(unix)]
-pub(crate) fn write_symlink(path: &Path, target: &str) -> Result<()> {
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    let _ = fs::remove_file(path);
-    std::os::unix::fs::symlink(target, path)?;
-    Ok(())
-}
-
-#[cfg(not(unix))]
-pub(crate) fn write_symlink(_path: &Path, _target: &str) -> Result<()> { Ok(()) }

@@ -1,7 +1,7 @@
 import AppKit
 
 /// A change to the file tree that can be undone by doing its inverse on disk (never `jj undo`, so concurrent edits
-/// and sync survive). Each one is committed at once with a descriptive message.
+/// survive). Each one is committed at once with a descriptive message.
 enum FileOp {
     struct Move: Equatable {
         let from: URL

@@ -1,7 +1,7 @@
 use std::cmp::Ordering;
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Record))]
+#[derive(uniffi::Record)]
 pub struct ReleaseAsset {
     pub name: String,
     pub url: String,
@@ -9,7 +9,7 @@ pub struct ReleaseAsset {
 
 /// The parts of a GitHub release that matter for picking compilers.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Record))]
+#[derive(uniffi::Record)]
 pub struct GitHubRelease {
     pub tag: String,
     pub prerelease: bool,
@@ -17,14 +17,14 @@ pub struct GitHubRelease {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Record))]
+#[derive(uniffi::Record)]
 pub struct TypstRelease {
     pub version: String,
     pub asset_url: String,
 }
 
 /// Newest patch of each minor version since 0.11 that ships `asset_name`, newest first.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn pick_typst_releases(all: Vec<GitHubRelease>, asset_name: &str) -> Vec<TypstRelease> {
     let mut by_minor: Vec<(String, TypstRelease)> = Vec::new();
     for release in all {
@@ -51,7 +51,7 @@ pub fn pick_typst_releases(all: Vec<GitHubRelease>, asset_name: &str) -> Vec<Typ
 }
 
 /// True if `a` is newer than `b`.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn is_newer_version(a: &str, b: &str) -> bool {
     compare(a, b) == Ordering::Greater
 }

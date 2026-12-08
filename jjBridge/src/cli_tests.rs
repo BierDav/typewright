@@ -96,7 +96,7 @@ fn colocated_git_tracks_app_commits_and_imports_git_changes() {
 
 #[cfg(target_os = "macos")]
 #[test]
-fn opening_migrates_internal_git_without_losing_history_or_sync_refs() {
+fn opening_migrates_internal_git_without_losing_history() {
     require_jj!();
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
@@ -104,7 +104,6 @@ fn opening_migrates_internal_git_without_losing_history_or_sync_refs() {
     let mut repo = Repo::open(root).unwrap();
     write(root, "S/a.typ", "one\n");
     let first = repo.commit("First").unwrap().commit.unwrap();
-    let manifest = repo.export_node("share", "S").unwrap();
     jj_ok(root, &["workspace", "add", other.path().join("workspace").to_str().unwrap()]);
     drop(repo);
     jj_ok(root, &["git", "colocation", "disable"]);
@@ -115,7 +114,6 @@ fn opening_migrates_internal_git_without_losing_history_or_sync_refs() {
     assert!(root.join(".git").is_dir());
     assert_eq!(read(root, "S/a.typ"), "one\nunsaved\n");
     assert_eq!(repo.file_at(&first, "S/a.typ").unwrap()["text"], "one\n");
-    assert!(git_ok(root, &["show-ref"]).contains(manifest["node"].as_str().unwrap()));
     repo.commit("After migration").unwrap();
     jj_ok(root, &["st"]);
     jj_ok(&other.path().join("workspace"), &["st"]);
@@ -358,27 +356,6 @@ fn inherited_conflicts_and_hidden_commits() {
     let y = repo.commit("Y").unwrap().commit.unwrap();
     jj_ok(root, &["abandon", &y]);
     assert_eq!(repo.file_at(&y, "S/y.typ").unwrap()["text"], "y\n");
-}
-
-#[test]
-fn undo_keeps_sync_state() {
-    require_jj!();
-    let dir = tempfile::tempdir().unwrap();
-    let root = dir.path();
-    let mut repo = Repo::open(root).unwrap();
-    write(root, "S/a.typ", "a\n");
-    let manifest = repo.export_node("share", "S").unwrap();
-    let node = manifest["node"].as_str().unwrap().to_owned();
-    jj_ok(root, &["undo"]);
-    jj_ok(root, &["op", "restore", "@--"]);
-    assert_eq!(repo.node("share", &node).unwrap()["node"], node.as_str());
-    let git_dir = root.join(if cfg!(target_os = "macos") { ".git" } else { ".jj/repo/store/git" });
-    let refs = Command::new("git").arg("-C").arg(git_dir).args(["show-ref"]).output();
-    if let Ok(refs) = refs {
-        assert!(String::from_utf8_lossy(&refs.stdout).contains("refs/typewright/shares/share/head"));
-    }
-    write(root, "S/a.typ", "a\nb\n");
-    assert!(repo.export_node("share", "S").unwrap()["parents"].as_array().unwrap().contains(&serde_json::json!(node)));
 }
 
 #[test]

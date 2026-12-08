@@ -155,66 +155,6 @@ pub unsafe extern "C" fn twj_resolve(repo: *mut TWJRepo, path: *const c_char, te
 }
 
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn twj_export_node(repo: *mut TWJRepo, share: *const c_char, path: *const c_char) -> *mut c_char {
-    guard_repo(repo, |r| r.export_node(unsafe { text(share) }?, unsafe { text(path) }?))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn twj_node(repo: *mut TWJRepo, share: *const c_char, node: *const c_char) -> *mut c_char {
-    guard(|| unsafe { self::repo(repo) }.node(unsafe { text(share) }?, unsafe { text(node) }?))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn twj_missing_objects(repo: *mut TWJRepo, manifest: *const c_char) -> *mut c_char {
-    guard(|| unsafe { self::repo(repo) }.missing_objects(unsafe { text(manifest) }?))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn twj_write_objects(repo: *mut TWJRepo, oids: *const c_char, dir: *const c_char) -> *mut c_char {
-    guard(|| unsafe { self::repo(repo) }.write_objects(unsafe { text(oids) }?, unsafe { text(dir) }?))
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn twj_import_node(
-    repo: *mut TWJRepo,
-    share: *const c_char,
-    manifest: *const c_char,
-    dir: *const c_char,
-    label: *const c_char,
-) -> *mut c_char {
-    guard(|| {
-        let r = unsafe { self::repo(repo) };
-        r.import_node(unsafe { text(share) }?, unsafe { text(manifest) }?, unsafe { text(dir) }?, unsafe { text(label) }?)
-    })
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn twj_merge_node(
-    repo: *mut TWJRepo,
-    share: *const c_char,
-    path: *const c_char,
-    node: *const c_char,
-    lfs_dir: *const c_char,
-) -> *mut c_char {
-    unsafe { twj_merge_node_keeping(repo, share, path, node, lfs_dir, std::ptr::null()) }
-}
-
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn twj_merge_node_keeping(
-    repo: *mut TWJRepo,
-    share: *const c_char,
-    path: *const c_char,
-    node: *const c_char,
-    lfs_dir: *const c_char,
-    keep: *const c_char,
-) -> *mut c_char {
-    guard_repo(repo, |r| {
-        let keep: Vec<String> = if keep.is_null() { Vec::new() } else { serde_json::from_str(unsafe { text(keep) }?)? };
-        r.merge_node(unsafe { text(share) }?, unsafe { text(path) }?, unsafe { text(node) }?, unsafe { text(lfs_dir) }?, &keep)
-    })
-}
-
-#[unsafe(no_mangle)]
 pub unsafe extern "C" fn twj_string_free(string: *mut c_char) {
     if !string.is_null() {
         drop(unsafe { CString::from_raw(string) });

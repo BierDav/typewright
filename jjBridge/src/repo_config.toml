@@ -1,4 +1,4 @@
-# typewright-config-version: 5
+# typewright-config-version: 6
 #
 # Managed by Typewright. This is the jj repo config of Typewright's library:
 #   {{ROOT}}
@@ -11,7 +11,7 @@
 #
 # What this repository is
 # - Typewright's library: every top-level folder is one space (a Typst project). Folders elsewhere on disk may be
-#   symlinks into it. It has no remote; Typewright syncs between devices on its own.
+#   symlinks into it. It has no remote and stays on this Mac.
 # - On macOS, `.git` is colocated with `.jj`. Detached HEAD is normal. If you only have Git, use it for
 #   inspection (`status`, `diff`, `log`, `show`) and edit files normally; Typewright records those edits.
 #   Do not use Git to stage, commit, switch, reset, restore, clean, merge, rebase, prune or repair this library:
@@ -29,43 +29,33 @@
 #   to S/b.typ", "Move …", "Add …", "Restore …", "Undo …". Typewright has no trash: deleting just commits the
 #   deletion. Undo in the app writes the old state back as a new commit; it never uses `jj undo`.
 #
-# Sync
-# - Typewright syncs shares: a space, or any folder or file in it, each with an id that every device maps to its
-#   own path here. A share's states travel as deterministic nodes (refs below), and another device's state arrives
-#   as a 3-way merge committed as "Sync <share id>"; files it deletes show in Recently Deleted like your own.
-# - Renaming or moving a shared folder or file in the app moves the share along. Doing it outside the app (Finder,
-#   `mv`, `jj`) leaves the share pointing at the old path, and it stops syncing until it's back there. Deleting a
-#   share's folder or file in the app stops syncing it on this device only; undoing (or restoring it from Recently
-#   Deleted) syncs it again.
-#
 # Finding deleted files
 # - In the app: File › Recently Deleted… (also per folder in the file sidebar).
-# - Here: `jj tw-deleted` lists deletions made in the app and sync merges (which may delete); `jj log -- 'S/a.typ'`
+# - Here: `jj tw-deleted` lists deletions made in the app; `jj log -- 'S/a.typ'`
 #   finds every commit touching a path, deleted or not. The commit before a deletion still has the file:
 #   `jj file show -r <commit>- S/a.typ`, or bring it back with `jj restore --from <commit>- S/a.typ`.
 #
 # Never touch
-# - `refs/typewright/shares/*` in the backing git repo: sync state. Don't delete or rewrite them, and don't run
-#   `git gc --prune=now` or similar on the backing Git repo (`.git` on macOS).
-# - `.jj/typewright/`: Typewright's own state (LFS file list, sync heads).
+# - Don't run `git gc --prune=now` or similar on the backing Git repo (`.git` on macOS).
+# - `.jj/typewright/`: Typewright's own state (LFS file list, versions of LFS files, deleted LFS files).
 # - Deleting `.jj` or `.git`, replacing the Git repo, changing colocation (`jj git colocation`),
 #   `jj sparse set` (Typewright resets sparse patterns to everything), `jj workspace forget default`.
 #
 # LFS files
 # - Files above {{LIMIT_HUMAN}} and binary files (images, PDFs, fonts, anything with a NUL byte) are deliberately
-#   NOT tracked: Typewright syncs them whole. They're listed in the backing repo's `info/exclude`, so `jj status`
+#   NOT tracked: Typewright keeps whole copies of their versions itself. They're listed in the backing repo's `info/exclude`, so `jj status`
 #   ignores them too. Don't `jj file track` them.
 #
 # Conflicts
-# - Sync merges can leave jj conflicts in @ (`jj resolve --list`). Resolve by editing the file and removing the
-#   conflict markers (git style, `<<<<<<<`), or with `jj resolve`. Typewright picks the resolution up with its
-#   next commit and publishes it. Don't `jj abandon` the conflicted commit.
+# - Merges or rebases you run can leave jj conflicts in @ (`jj resolve --list`). Resolve by editing the file and
+#   removing the conflict markers (git style, `<<<<<<<`), or with `jj resolve`. Typewright picks the resolution up
+#   with its next commit. Don't `jj abandon` the conflicted commit.
 #
 # Safe
 # - `jj log`, `jj diff`, `jj show`, `jj file show`, `jj evolog`, `jj op log`.
 # - `jj describe` (Typewright keeps your description), `jj new`, `jj edit` (Typewright keeps committing on top of
 #   whatever @ is), bookmarks and tags (they also protect commits from squashing), `jj restore`, `jj undo`,
-#   `jj op restore` (sync state lives outside jj's view and is unaffected).
+#   `jj op restore`.
 # - Extra workspaces (`jj workspace add <path>`): put them OUTSIDE this folder (a workspace inside it is a folder
 #   with its own `.jj`, which the library skips). Typewright refreshes their working-copy state in place after its
 #   own rewrites when their files are unchanged; otherwise run `jj workspace update-stale` there.
@@ -78,7 +68,7 @@
 conflict-marker-style = "git"
 
 [snapshot]
-# The LFS limit (Settings › Devices); larger new files stay untracked. Kept current by Typewright.
+# The LFS limit (Settings › History); larger new files stay untracked. Kept current by Typewright.
 max-new-file-size = {{LIMIT}}
 
 [revset-aliases]
@@ -87,4 +77,4 @@ max-new-file-size = {{LIMIT}}
 [aliases]
 tw-help = ["util", "exec", "--", "cat", "{{CONFIG_PATH}}"]
 tw-log = ["log", "-r", "all() ~ (tw_autosaves() ~ heads(all()))"]
-tw-deleted = ["log", "-r", 'description(regex:"^(Delete|Sync) ")']
+tw-deleted = ["log", "-r", 'description(regex:"^Delete ")']

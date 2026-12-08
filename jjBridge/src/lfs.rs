@@ -1,4 +1,4 @@
-//! LFS files: above the size limit or binary. jj never tracks them; sync moves them whole by BLAKE3 hash.
+//! LFS files: above the size limit or binary. jj never tracks them; their versions are kept whole (`lfs_history`).
 use std::fs;
 use std::io::Read as _;
 use std::path::Path;
@@ -35,8 +35,6 @@ impl LfsFile {
         }
         Some(LfsFile { size: meta.len(), mtime: mtime_nanos(&meta), blake3: None })
     }
-
-    pub fn mtime_seconds(&self) -> i64 { (self.mtime / 1_000_000_000) as i64 }
 }
 
 fn mtime_nanos(meta: &fs::Metadata) -> i128 {
@@ -115,17 +113,5 @@ impl Repo {
             }
         }
         Ok(changed)
-    }
-
-    /// The BLAKE3 hash of an LFS file, cached until it changes on disk.
-    pub(crate) fn lfs_hash(&mut self, key: &str) -> Result<Option<(LfsFile, String)>> {
-        let disk = self.disk_path(&repo_path(key)?)?;
-        let Some(stat) = LfsFile::stat(&disk) else { return Ok(None) };
-        let entry = self.state.lfs.entry(key.to_owned()).or_default();
-        if entry.size != stat.size || entry.mtime != stat.mtime || entry.blake3.is_none() {
-            *entry = LfsFile { blake3: Some(hash_file(&disk)?), ..stat };
-        }
-        let hash = entry.blake3.clone().unwrap();
-        Ok(Some((entry.clone(), hash)))
     }
 }

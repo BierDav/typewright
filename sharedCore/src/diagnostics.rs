@@ -2,7 +2,7 @@ use regex_lite::Regex;
 use std::sync::LazyLock;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Enum))]
+#[derive(uniffi::Enum)]
 pub enum Severity {
     Error,
     Warning,
@@ -10,7 +10,7 @@ pub enum Severity {
 
 /// A compiler message at a one-based line and UTF-16 column.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Record))]
+#[derive(uniffi::Record)]
 pub struct Diagnostic {
     pub path: String,
     pub line: i32,
@@ -19,7 +19,7 @@ pub struct Diagnostic {
     pub message: String,
 }
 
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 impl Diagnostic {
     /// Package paths look like `@preview/name:1.0.0/lib.typ`.
     pub fn is_from_package(&self) -> bool {
@@ -32,7 +32,7 @@ static PATTERN: LazyLock<Regex> =
 static DURATION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"in ([0-9.]+) ?(µs|ms|s)\b").unwrap());
 
 /// Parses typst's `--diagnostic-format short` output.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn parse_diagnostics(output: &str) -> Vec<Diagnostic> {
     crate::utf16::lines(output)
         .filter_map(|line| {
@@ -49,7 +49,7 @@ pub fn parse_diagnostics(output: &str) -> Vec<Diagnostic> {
 }
 
 /// Seconds from `typst watch`'s `compiled successfully in 15.81 ms`.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn compile_duration(status: &str) -> Option<f64> {
     let m = DURATION.captures(status)?;
     let value: f64 = m[1].parse().ok()?;

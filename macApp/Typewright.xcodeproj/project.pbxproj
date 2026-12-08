@@ -174,7 +174,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 2574141B8C47CA52C04203C5 /* Build configuration list for PBXNativeTarget "Typewright" */;
 			buildPhases = (
-				7B3C1E2A9F4D5A6B8C0D1E2F /* Build Iroh Bridge */,
+				7B3C1E2A9F4D5A6B8C0D1E2F /* Build JJ Bridge */,
 				5C2D8E1F4A7B9C0D1E2F3A4B /* Build Rust Core */,
 				6627C163E29BE60581C113D2 /* Sources */,
 				EEFFD40D6BA5C30BFBBE3F78 /* Resources */,
@@ -293,7 +293,7 @@
 			shellPath = /bin/sh;
 			shellScript = "\"$SRCROOT/../scripts/build-sharedCore.sh\"\n";
 		};
-		7B3C1E2A9F4D5A6B8C0D1E2F /* Build Iroh Bridge */ = {
+		7B3C1E2A9F4D5A6B8C0D1E2F /* Build JJ Bridge */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
 			buildActionMask = 2147483647;
@@ -301,14 +301,13 @@
 			);
 			inputPaths = (
 			);
-			name = "Build Iroh Bridge";
+			name = "Build JJ Bridge";
 			outputPaths = (
-				"$(BUILT_PRODUCTS_DIR)/libiroh_bridge.a",
 				"$(BUILT_PRODUCTS_DIR)/libjj_bridge.a",
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 			shellPath = /bin/sh;
-			shellScript = "# The typst bridge is built by the Quick Look extension, which builds first.\n\"$SRCROOT/../scripts/build-rust-bridge.sh\" irohBridge iroh_bridge\n\"$SRCROOT/../scripts/build-rust-bridge.sh\" jjBridge jj_bridge\n";
+			shellScript = "# The typst bridge is built by the Quick Look extension, which builds first.\n\"$SRCROOT/../scripts/build-rust-bridge.sh\" jjBridge jj_bridge\n";
 		};
 /* End PBXShellScriptBuildPhase section */
 
@@ -420,8 +419,7 @@
 				LIBRARY_SEARCH_PATHS = "$(BUILT_PRODUCTS_DIR)";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.bierdav.Typewright;
 				SDKROOT = macosx;
-				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/../typstBridge/include $(SRCROOT)/../irohBridge/include $(SRCROOT)/../jjBridge/include $(BUILT_PRODUCTS_DIR)/TypewrightCoreFFI";
-				TYPEWRIGHT_PASSKEY_DOMAIN = bierdav.github.io;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/../typstBridge/include $(SRCROOT)/../jjBridge/include $(BUILT_PRODUCTS_DIR)/TypewrightCoreFFI";
 			};
 			name = Release;
 		};
@@ -439,7 +437,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = dev.bierdav.TypewrightTests;
 				SDKROOT = macosx;
-				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/../typstBridge/include $(SRCROOT)/../irohBridge/include $(SRCROOT)/../jjBridge/include $(BUILT_PRODUCTS_DIR)/TypewrightCoreFFI";
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/../typstBridge/include $(SRCROOT)/../jjBridge/include $(BUILT_PRODUCTS_DIR)/TypewrightCoreFFI";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Typewright.app/Contents/MacOS/Typewright";
 			};
 			name = Release;
@@ -514,7 +512,6 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
-				CODE_SIGN_ENTITLEMENTS = "$(TYPEWRIGHT_DEBUG_ENTITLEMENTS)";
 				CODE_SIGN_IDENTITY = "Apple Development";
 				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
@@ -531,9 +528,7 @@
 				LIBRARY_SEARCH_PATHS = "$(BUILT_PRODUCTS_DIR)";
 				PRODUCT_BUNDLE_IDENTIFIER = dev.bierdav.Typewright;
 				SDKROOT = macosx;
-				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/../typstBridge/include $(SRCROOT)/../irohBridge/include $(SRCROOT)/../jjBridge/include $(BUILT_PRODUCTS_DIR)/TypewrightCoreFFI";
-				TYPEWRIGHT_DEBUG_ENTITLEMENTS = Resources/Debug.entitlements;
-				TYPEWRIGHT_PASSKEY_DOMAIN = bierdav.github.io;
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/../typstBridge/include $(SRCROOT)/../jjBridge/include $(BUILT_PRODUCTS_DIR)/TypewrightCoreFFI";
 			};
 			name = Debug;
 		};
@@ -555,7 +550,7 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = dev.bierdav.TypewrightTests;
 				SDKROOT = macosx;
-				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/../typstBridge/include $(SRCROOT)/../irohBridge/include $(SRCROOT)/../jjBridge/include $(BUILT_PRODUCTS_DIR)/TypewrightCoreFFI";
+				SWIFT_INCLUDE_PATHS = "$(SRCROOT)/../typstBridge/include $(SRCROOT)/../jjBridge/include $(BUILT_PRODUCTS_DIR)/TypewrightCoreFFI";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Typewright.app/Contents/MacOS/Typewright";
 			};
 			name = Debug;

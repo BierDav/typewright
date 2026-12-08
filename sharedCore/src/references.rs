@@ -3,7 +3,7 @@ use crate::utf16::Utf16;
 
 /// A path literal in a Typst file that a move breaks, and what it should say afterwards.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Record))]
+#[derive(uniffi::Record)]
 pub struct PathReference {
     /// The literal's contents, without the quotes.
     pub range: TextRange,
@@ -72,7 +72,7 @@ pub fn moved_path_references(
 }
 
 /// Where `path` ends up when `from` moves to `to`.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn relocate_path(path: &str, from: &str, to: &str) -> String {
     if path == from {
         to.to_string()
@@ -84,7 +84,7 @@ pub fn relocate_path(path: &str, from: &str, to: &str) -> String {
 }
 
 /// The path from the folder `dir` to `target`, both relative to the root.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn relative_path(dir: &str, target: &str) -> String {
     let a: Vec<&str> = dir.split('/').filter(|p| !p.is_empty()).collect();
     let b: Vec<&str> = target.split('/').filter(|p| !p.is_empty()).collect();

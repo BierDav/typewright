@@ -4,7 +4,7 @@
 use unicode_normalization::UnicodeNormalization as _;
 
 /// Appends a new space; known ones keep their place.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn space_order_add(mut stored: Vec<String>, path: String) -> Vec<String> {
     if !stored.contains(&path) {
         stored.push(path);
@@ -13,7 +13,7 @@ pub fn space_order_add(mut stored: Vec<String>, path: String) -> Vec<String> {
 }
 
 /// Moves a visible space to `index`; missing folders keep their entries for when they return.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn space_order_move(stored: Vec<String>, visible: Vec<String>, path: &str, index: i32) -> Vec<String> {
     let mut order = visible;
     let Some(from) = order.iter().position(|p| p == path) else { return stored };
@@ -25,13 +25,13 @@ pub fn space_order_move(stored: Vec<String>, visible: Vec<String>, path: &str, i
 }
 
 /// Swaps a renamed space in place, keeping its position.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn space_order_replace(stored: Vec<String>, old: &str, new: &str) -> Vec<String> {
     stored.into_iter().map(|p| if p == old { new.to_string() } else { p }).collect()
 }
 
 /// Lower is better: prefix, word start, substring, then scattered letters; None if no match.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn fuzzy_score(query: &str, text: &str) -> Option<i32> {
     // macOS filenames often store accents separately from their letters.
     let query: String = query.nfc().flat_map(char::to_lowercase).collect();

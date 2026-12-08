@@ -82,51 +82,9 @@ char *_Nonnull twj_restore_deleted(TWJRepo *_Nonnull repo, const char *_Nonnull 
 char *_Nonnull twj_conflicts(TWJRepo *_Nonnull repo, const char *_Nonnull prefix);
 /// A conflicted file split into hunks: `{"path", "binary": bool, "sides": ["This Mac", "Laptop"], "hunks": [
 ///   {"text": "…"} | {"conflict": {"base": "…", "sides": ["…", "…"]}}]}`; more than two sides are possible (`base` is then
-///   the first base). Side 0 is this device ("This Mac"), the others are labelled by `twj_import_node`'s `label`.
+///   the first base). Side 0 is the working copy.
 char *_Nonnull twj_conflict(TWJRepo *_Nonnull repo, const char *_Nonnull path);
 /// Resolves a conflict with `text` (or for binary files `side` index if `text` is NULL) and commits "Resolve <path>".
 char *_Nonnull twj_resolve(TWJRepo *_Nonnull repo, const char *_Nonnull path, const char *_Nullable text, int32_t side);
-
-// MARK: - Sync nodes
-// A share is a folder or file path in a repo. Its states travel as nodes: deterministic git commits whose tree is the
-// share's subtree (for a file share, a tree with that one file), pinned author/date, message = content digest, so two
-// repos with the same content and parents compute the same node id (see ../jj-spares-folder-test). Nodes are kept
-// under `refs/typewright/shares/<share>/…` and are independent of the local history, so squashing never touches them.
-
-/// Exports the current content of `path` as a node on top of the share's last synced node(s); returns the manifest:
-/// `{"node", "tree", "parents": [..], "files": {"rel/path": {"mode": "100644"|"100755", "size", "oid", "lfs": bool,
-///   "blake3"?: hex for LFS files}}}`; `"unchanged": true` if equal to the last synced node.
-/// Commits pending changes first; fails while `path` has conflicts. A file share's tree holds the file as `@file`, so
-/// its name doesn't matter. LFS files aren't in the tree: they have no `oid` but `blake3` and `time` (when the content
-/// was first exported, to pick the newest on conflicts) and are listed in the node's message. `"objects"` lists the
-/// objects the parents don't have (node first), `"ancestry"` as in `twj_node`.
-char *_Nonnull twj_export_node(TWJRepo *_Nonnull repo, const char *_Nonnull share, const char *_Nonnull path);
-/// A stored node's manifest (same shape), including its ancestors' ids in `"ancestry"` (newest first, up to 64).
-char *_Nonnull twj_node(TWJRepo *_Nonnull repo, const char *_Nonnull share, const char *_Nonnull node);
-/// Git objects a manifest needs that the repo lacks: `["<oid>", …]` (LFS files never appear here). A missing parent
-/// shows up as its commit id; `twj_write_objects` sends a commit together with its whole tree.
-char *_Nonnull twj_missing_objects(TWJRepo *_Nonnull repo, const char *_Nonnull manifest);
-/// Writes the raw objects (zlib-free canonical bytes: `blob <len>\0…`, trees, commits) named by `oids` (JSON array)
-/// into `dir` as files named by oid, for transport; node commits bring their tree's objects along. `{"written": n}`.
-char *_Nonnull twj_write_objects(TWJRepo *_Nonnull repo, const char *_Nonnull oids, const char *_Nonnull dir);
-/// Imports a remote node: `manifest` plus objects as files named by oid in `dir`; verifies the ids. `{"node"}`.
-char *_Nonnull twj_import_node(TWJRepo *_Nonnull repo, const char *_Nonnull share, const char *_Nonnull manifest,
-                               const char *_Nonnull dir, const char *_Nonnull label);
-/// Merges an imported node into the share's local content at `path` (3-way, base = the nodes' merge base), writes
-/// changed files atomically (LFS files: the newest by `time` wins, the other is kept as `name (conflict).ext`;
-/// their bytes must already be at the path given in `lfs_dir/<blake3>`), and commits "Sync <share>".
-/// Fast-forwards when one node descends from the other; a merge node's parents are sorted, so devices merging the
-/// same two nodes get the same id. `{"node": merged node id | null if conflicted, "changed": [..], "conflicts": [..]}`;
-/// with conflicts the merged content stays a jj conflict in the working copy until `twj_resolve`, after which
-/// `twj_export_node` publishes it with both parents. Fails while `path` already has unresolved conflicts.
-/// A share waiting on conflicts takes a node descending from both sides of its pending merge (a peer's resolution)
-/// in place of its conflicted content; other nodes fail until the conflict is resolved here.
-char *_Nonnull twj_merge_node(TWJRepo *_Nonnull repo, const char *_Nonnull share, const char *_Nonnull path,
-                              const char *_Nonnull node, const char *_Nonnull lfs_dir);
-/// `twj_merge_node` keeping the working-copy content of `keep` (JSON array of repo paths, files edited live with the
-/// peer whose edits arrive through the CRDT): they're never rewritten, and conflicts there resolve to the local side.
-char *_Nonnull twj_merge_node_keeping(TWJRepo *_Nonnull repo, const char *_Nonnull share, const char *_Nonnull path,
-                                      const char *_Nonnull node, const char *_Nonnull lfs_dir,
-                                      const char *_Nullable keep);
 
 void twj_string_free(char *_Nullable string);

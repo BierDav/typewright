@@ -52,14 +52,14 @@ const ALIASES: &[(&str, &str)] = &[
 ];
 
 /// Canonical languages, for completing fence tags.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn code_languages() -> Vec<String> {
     let mut seen = HashSet::new();
     ALIASES.iter().filter(|(_, lang)| seen.insert(*lang)).map(|(_, lang)| lang.to_string()).collect()
 }
 
 /// The canonical language for a fence tag (`py` → `python`), or None for unsupported ones.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn code_language(tag: &str) -> Option<String> {
     let tag = tag.trim().to_lowercase();
     ALIASES.iter().find(|(alias, _)| *alias == tag).map(|(_, lang)| lang.to_string())
@@ -67,7 +67,7 @@ pub fn code_language(tag: &str) -> Option<String> {
 
 /// Splits a Typst raw block (```` ```lang body``` ````) into its language tag and body.
 /// Returns UTF-16 `[tag_start, tag_end, body_start, body_end]`, or nothing without a tag.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn raw_block_parts(raw: &str) -> Vec<i32> {
     let r = Utf16::new(raw);
     let ticks = (0..r.len()).take_while(|&i| r.at(i) == '`').count();
@@ -91,7 +91,7 @@ pub fn raw_block_parts(raw: &str) -> Vec<i32> {
 
 /// Tokens of `code` in a canonical `language`, as flat UTF-16 `(start, length, kind)` triples with
 /// kinds from [`kind`]. Empty for languages without a tokenizer (Markdown, Typst, unknown).
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn code_tokens(language: &str, code: &str) -> Vec<i32> {
     let Some(lang) = LANGUAGES.get(language) else { return vec![] };
     let s = Utf16::new(code);

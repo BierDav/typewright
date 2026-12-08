@@ -2,15 +2,13 @@ use crate::utf16::Utf16;
 
 /// A UTF-16 range, the unit of NSString, JavaScript strings and LSP.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Record))]
-#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize, tsify::Tsify))]
-#[cfg_attr(target_arch = "wasm32", serde(rename_all = "camelCase"))]
+#[derive(uniffi::Record)]
 pub struct TextRange {
     pub location: i32,
     pub length: i32,
 }
 
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 impl TextRange {
     pub fn end(&self) -> i32 {
         self.location + self.length
@@ -19,7 +17,7 @@ impl TextRange {
 
 /// A zero-based LSP position.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Record))]
+#[derive(uniffi::Record)]
 pub struct TextPosition {
     pub line: i32,
     pub character: i32,
@@ -27,16 +25,14 @@ pub struct TextPosition {
 
 /// A replacement of a UTF-16 range, from formatting or renaming.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Record))]
-#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize, tsify::Tsify))]
-#[cfg_attr(target_arch = "wasm32", serde(rename_all = "camelCase"))]
+#[derive(uniffi::Record)]
 pub struct TextEdit {
     pub range: TextRange,
     pub new_text: String,
 }
 
 /// Applies edits that don't overlap; later ones first so earlier ranges stay valid.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn apply_text_edits(mut edits: Vec<TextEdit>, text: &str) -> String {
     let mut result: Vec<u16> = text.encode_utf16().collect();
     edits.sort_by_key(|edit| std::cmp::Reverse(edit.range.location));
@@ -51,7 +47,7 @@ pub fn apply_text_edits(mut edits: Vec<TextEdit>, text: &str) -> String {
 }
 
 /// The one edit that turns `old` into `new`: everything between their common start and end, never splitting a surrogate pair.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn text_difference(old: &str, new: &str) -> TextEdit {
     let (a, b) = (Utf16::new(old), Utf16::new(new));
     let (a, b) = (a.units(), b.units());
@@ -75,7 +71,7 @@ pub fn text_difference(old: &str, new: &str) -> TextEdit {
     }
 }
 
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn text_position(offset: i32, text: &str) -> TextPosition {
     let t = Utf16::new(text);
     let end = t.clamp(offset);
@@ -89,12 +85,12 @@ pub fn text_position(offset: i32, text: &str) -> TextPosition {
     TextPosition { line, character: (end - line_start) as i32 }
 }
 
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn text_offset(line: i32, character: i32, text: &str) -> i32 {
     offset_in(&Utf16::new(text), line, character)
 }
 
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn text_range(start: TextPosition, end: TextPosition, text: &str) -> TextRange {
     let t = Utf16::new(text);
     let a = offset_in(&t, start.line, start.character);
@@ -103,7 +99,7 @@ pub fn text_range(start: TextPosition, end: TextPosition, text: &str) -> TextRan
 }
 
 /// The line's text without its line break.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn line_text(line: i32, text: &str) -> String {
     let t = Utf16::new(text);
     let start = t.clamp(offset_in(&t, line, 0));
@@ -111,7 +107,7 @@ pub fn line_text(line: i32, text: &str) -> String {
 }
 
 /// Range of the contents of the string literal around `offset` on its line.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn string_literal_range(offset: i32, text: &str) -> Option<TextRange> {
     let t = Utf16::new(text);
     let clamped = t.clamp(offset);

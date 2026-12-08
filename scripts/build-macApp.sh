@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # Builds a universal Typewright.app and packages it into a DMG in dist/.
-# Signed with Developer ID and the passkey entitlement when TYPEWRIGHT_SIGN_IDENTITY and
-# TYPEWRIGHT_PROVISIONING_PROFILE (a .provisionprofile path) are set, ad-hoc otherwise (no passkeys, no sync).
+# Signed with Developer ID when TYPEWRIGHT_SIGN_IDENTITY is set, ad-hoc otherwise.
 # Notarized when TYPEWRIGHT_NOTARY_APPLE_ID, TYPEWRIGHT_NOTARY_PASSWORD and TYPEWRIGHT_NOTARY_TEAM are set too,
 # or locally with a `notarytool store-credentials` profile named in TYPEWRIGHT_NOTARY_PROFILE.
 # Usage: build-macApp.sh <version> [build-number]
@@ -26,21 +25,11 @@ rm -f "$zip" "$dmg"
 appex="$app/Contents/PlugIns/TypewrightQuickLook.appex"
 appex_entitlements="$root/macApp/Resources/QuickLook.entitlements"
 
-if [ -n "${TYPEWRIGHT_SIGN_IDENTITY:-}" ] && [ -n "${TYPEWRIGHT_PROVISIONING_PROFILE:-}" ]; then
-  team=$(security cms -D -i "$TYPEWRIGHT_PROVISIONING_PROFILE" | plutil -extract TeamIdentifier.0 raw -)
-  bundle=$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")
-  domain=$(plutil -extract TypewrightPasskeyDomain raw "$app/Contents/Info.plist")
-  entitlements=$(mktemp -t typewright).plist
-  sed "s/\$(TYPEWRIGHT_PASSKEY_DOMAIN)/$domain/" "$root/macApp/Resources/Passkeys.entitlements" > "$entitlements"
-  # Restricted entitlements only count with the profile's app and team identifiers alongside.
-  # PlistBuddy, since plutil reads the dots in these keys as a key path.
-  /usr/libexec/PlistBuddy -c "Add :com.apple.application-identifier string $team.$bundle" \
-    -c "Add :com.apple.developer.team-identifier string $team" "$entitlements"
-  cp "$TYPEWRIGHT_PROVISIONING_PROFILE" "$app/Contents/embedded.provisionprofile"
+if [ -n "${TYPEWRIGHT_SIGN_IDENTITY:-}" ]; then
   # A dedicated keychain (TYPEWRIGHT_SIGN_KEYCHAIN) avoids the login keychain's access prompts.
   codesign --force --options runtime --timestamp --entitlements "$appex_entitlements" \
     ${TYPEWRIGHT_SIGN_KEYCHAIN:+--keychain "$TYPEWRIGHT_SIGN_KEYCHAIN"} --sign "$TYPEWRIGHT_SIGN_IDENTITY" "$appex"
-  codesign --force --options runtime --timestamp --entitlements "$entitlements" \
+  codesign --force --options runtime --timestamp \
     ${TYPEWRIGHT_SIGN_KEYCHAIN:+--keychain "$TYPEWRIGHT_SIGN_KEYCHAIN"} --sign "$TYPEWRIGHT_SIGN_IDENTITY" "$app"
   if [ -n "${TYPEWRIGHT_NOTARY_APPLE_ID:-}" ] || [ -n "${TYPEWRIGHT_NOTARY_PROFILE:-}" ]; then
     ditto -c -k --keepParent "$app" "$zip"
@@ -54,12 +43,9 @@ if [ -n "${TYPEWRIGHT_SIGN_IDENTITY:-}" ] && [ -n "${TYPEWRIGHT_PROVISIONING_PRO
     rm -f "$zip"
     spctl --assess --type execute --verbose "$app" >&2
   fi
-  # Passkeys silently fail without the entitlement and its profile, so check both made it in.
   codesign --verify --strict --verbose=2 "$app" >&2
-  codesign -d --entitlements - "$app" 2>/dev/null | grep -q "webcredentials:$domain" \
-    || { echo "error: associated-domains entitlement missing" >&2; exit 1; }
 else
-  echo "warning: ad-hoc signing; passkeys and sync won't work in this build" >&2
+  echo "warning: ad-hoc signing; Gatekeeper blocks this build on other Macs" >&2
   codesign --force --sign - --options runtime --entitlements "$appex_entitlements" "$appex"
   codesign --force --sign - --options runtime "$app"
 fi
