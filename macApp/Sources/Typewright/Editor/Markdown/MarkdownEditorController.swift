@@ -121,7 +121,7 @@ final class MarkdownEditorController: NSObject, WKScriptMessageHandler, WKNaviga
         var new = text
         var reply = body["reparse"] as? Bool == true
         if base != workspace.text, text != workspace.text {
-            // Edits from the source editor or another device crossed this one.
+            // Edits from the source editor or another window crossed this one.
             let merged = merge3(base: base, local: text, remote: workspace.text)
             new = merged.conflicts == 0 ? merged.text : text
             reply = true
@@ -135,10 +135,8 @@ final class MarkdownEditorController: NSObject, WKScriptMessageHandler, WKNaviga
         view.callAsyncJavaScript("ed.rendered(id, html)", arguments: ["id": id, "html": Self.blockHTML(markdown)], in: nil, in: .page)
     }
 
-    /// The live session's undo when the file is shared, else the page's own; the window's file operations last.
+    /// The page's own undo; the window's file operations last.
     private func undo(redo: Bool) {
-        guard let workspace else { return }
-        if workspace.live.undo(redo: redo) { return }
         view.callAsyncJavaScript("return ed.undo(redo)", arguments: ["redo": redo], in: nil, in: .page) { [weak self] result in
             guard case .success(let done) = result, done as? Bool != true else { return }
             guard let state = (self?.view.window?.windowController as? MainWindowController)?.state else { return }

@@ -13,6 +13,6 @@ struct ExternalSpaceBadge: View {
         .background(.gray.opacity(0.16), in: Capsule())
         .overlay(Capsule().strokeBorder(.gray.opacity(0.5), lineWidth: 1))
         .fixedSize()
-        .help("Outside the Typewright library. No Typewright history or device sync. Use Import External Spaces… in the command palette to import it.")
+        .help("Outside the Typewright library. No Typewright history. Use Import External Spaces… in the command palette to import it.")
     }
 }

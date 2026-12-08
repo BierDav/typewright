@@ -12,7 +12,7 @@ struct ConflictBar: View {
             Text("Conflicting changes")
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .help("This file has changes from another device or the jj CLI that couldn't be merged.")
+                .help("This file has changes from the jj CLI that couldn't be merged.")
             Spacer(minLength: 8)
             Button("Show History…", action: onShowHistory)
             Button("Resolve…", action: onResolve)

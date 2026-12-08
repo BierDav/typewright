@@ -2,7 +2,7 @@ use crate::text::TextRange;
 use crate::utf16::Utf16;
 
 /// Matches next to the caret, excluding parser-provided comment ranges in both directions.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn matching_brackets(caret: i32, text: &str, comments: Vec<TextRange>) -> Vec<TextRange> {
     let text = Utf16::new(text);
     let mut ignored = vec![false; text.len()];

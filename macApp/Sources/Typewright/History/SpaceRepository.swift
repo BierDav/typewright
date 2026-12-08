@@ -107,7 +107,7 @@ struct FileConflict: Equatable {
 
     let path: String
     let binary: Bool
-    /// Labels of the sides, like the devices they came from.
+    /// Labels of the sides, like the commits they came from.
     let sides: [String]
     let hunks: [Hunk]
 }
@@ -123,12 +123,8 @@ final class SpaceRepository {
     static let didCommit = Notification.Name("SpaceRepositoryDidCommit")
     /// Posted when the set of conflicted files changed.
     static let conflictsDidChange = Notification.Name("SpaceRepositoryConflictsDidChange")
-    /// Posted after a file, folder or space moved on disk, with `from` and `to` URLs in `userInfo`; shares follow.
+    /// Posted after a file, folder or space moved on disk, with `from` and `to` URLs in `userInfo`.
     static let didMove = Notification.Name("SpaceRepositoryDidMove")
-    /// Posted with the deleted repository `paths` in `userInfo`, before the commit's `didCommit`.
-    static let didDelete = Notification.Name("SpaceRepositoryDidDelete")
-    /// Posted with `from` (the deleted path) and `to` (where it came back) in `userInfo`.
-    static let didRestore = Notification.Name("SpaceRepositoryDidRestore")
 
     /// `~/Library/Application Support/Typewright/Spaces` in the real home, so links to it work for other apps.
     let root: URL
@@ -190,7 +186,7 @@ final class SpaceRepository {
         return String(path.dropFirst(base.count + 1))
     }
 
-    /// Tells observers (the sync of shares) that `from` moved to `to` on disk; call right after moving.
+    /// Tells observers (the library watcher) that `from` moved to `to` on disk; call right after moving.
     func noteMoved(from: URL, to: URL) {
         NotificationCenter.default.post(name: Self.didMove, object: self, userInfo: ["from": from, "to": to])
     }
@@ -211,7 +207,7 @@ final class SpaceRepository {
         run { twj_set_lfs_limit($0, bytes) }
     }
 
-    /// The Devices setting is in megabytes.
+    /// The History setting is in megabytes.
     func setLFSLimit(megabytes: Double) {
         setLFSLimit(bytes: UInt64(max(megabytes, 0) * 1_048_576))
     }
@@ -286,7 +282,6 @@ final class SpaceRepository {
         guard paths.count == urls.count, let data = try? JSONEncoder().encode(paths) else { return nil }
         let json = String(decoding: data, as: UTF8.self)
         guard let result: Result = await call({ twj_delete($0, json, message) }) else { return nil }
-        NotificationCenter.default.post(name: Self.didDelete, object: self, userInfo: ["paths": paths])
         postDidCommit(paths, wrote: false)
         return result.deleted
     }
@@ -314,7 +309,6 @@ final class SpaceRepository {
         guard let data = await json({ twj_restore_deleted($0, entry, dest) }) else { return .failed }
         if (try? JSONDecoder().decode(Exists.self, from: data))?.exists == true { return .exists }
         guard case .ok = decode(data) as Reply<Result> else { return .failed }
-        NotificationCenter.default.post(name: Self.didRestore, object: self, userInfo: ["from": item.path, "to": dest])
         postDidCommit([dest], wrote: true)
         return .restored
     }
@@ -367,7 +361,7 @@ final class SpaceRepository {
 
     // MARK: - Bridge
 
-    /// Raw JSON call for the sync engine.
+    /// Raw JSON reply of a bridge call.
     func json(_ body: @escaping @Sendable (OpaquePointer) -> UnsafeMutablePointer<CChar>?) async -> Data? {
         guard let handle else { return nil }
         let handleBits = UInt(bitPattern: handle)

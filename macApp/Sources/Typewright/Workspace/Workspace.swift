@@ -112,8 +112,8 @@ final class Workspace: EditorLanguage {
     @ObservationIgnored private var filePreviewData: Data?
     /// Shows a selected image file.
     @ObservationIgnored let imagePreview = ImagePreviewController()
-    /// Shares the shown file with the account's other devices while they have it open too.
-    let live: LiveEditing
+    /// Changes the shown text through its editor.
+    @ObservationIgnored let editing = EditorEditing()
     private var buffers: [URL: String] = [:]
     private var dirty: Set<URL> = []
 
@@ -141,7 +141,7 @@ final class Workspace: EditorLanguage {
     @ObservationIgnored private var language: LanguageClient?
     @ObservationIgnored private var languageObserver: (any NSObjectProtocol)?
     @ObservationIgnored private var packageObserver: (any NSObjectProtocol)?
-    @ObservationIgnored private var syncObservers: [any NSObjectProtocol] = []
+    @ObservationIgnored private var commitObserver: (any NSObjectProtocol)?
     /// File tree changes with undo; its undo manager is the window's.
     @ObservationIgnored lazy var fileOps = FileOperations(workspace: self)
     /// The note after a deletion, offering undo.
@@ -157,7 +157,6 @@ final class Workspace: EditorLanguage {
         root = Self.root(of: url)
         let isDir = root == url
         builtin = BuiltinCompiler(root: root)
-        live = LiveEditing(root: root)
         renderMode = UserDefaults.standard.string(forKey: "renderMode").flatMap(RenderMode.init)?.migrated ?? .pdf
 
         let saved = session?.state ?? SpaceStore.state(for: root)
@@ -193,13 +192,6 @@ final class Workspace: EditorLanguage {
         followPreviewMode()
         if fontFolders != fontDirs { updateFonts() }
         restorePreviews(for: previewFile)
-        live.currentText = { [weak self] in self?.text ?? "" }
-        live.replaceText = { [weak self] new in
-            guard let self, let url = self.selectedFile else { return }
-            self.updateBuffer(url, text: new)
-            self.reloadEditorIfNeeded()
-        }
-        startLive()
         Self.open.append(WeakWorkspace(self))
         LibraryWatcher.shared.observe(root)
         if !dirty.isEmpty { scheduleAutosave() }
@@ -211,36 +203,18 @@ final class Workspace: EditorLanguage {
                 self?.restartLanguageServer()
             }
         }
-        // Sync merges with what's on disk, so pending edits go there first.
-        // Notifications carry the space root; bridged URLs never match an `object:` filter.
+        // Restores, resolves and repairs of a stale working copy rewrite files under open editors.
         let root = root
-        syncObservers = [
-            NotificationCenter.default.addObserver(forName: SyncService.willChangeFiles, object: nil, queue: .main) { [weak self] note in
-                guard (note.object as? URL)?.standardizedFileURL == root else { return }
-                MainActor.assumeIsolated { self?.flushSaves() }
-            },
-            NotificationCenter.default.addObserver(forName: SyncService.didChangeFiles, object: nil, queue: .main) { [weak self] note in
-                guard (note.object as? URL)?.standardizedFileURL == root else { return }
-                MainActor.assumeIsolated { self?.refreshFromDisk() }
-            },
-            // Restores, resolves and repairs of a stale working copy rewrite files under open editors.
-            NotificationCenter.default.addObserver(forName: SpaceRepository.didCommit, object: nil, queue: .main) { [weak self] note in
-                guard note.userInfo?["wrote"] as? Bool == true else { return }
-                let changed = note.userInfo?["changed"] as? [String] ?? []
-                MainActor.assumeIsolated {
-                    guard let space = SpaceRepository.shared.relativePath(of: root),
-                          changed.isEmpty || changed.contains(where: { $0.hasPrefix(space + "/") })
-                    else { return }
-                    self?.refreshFromDisk()
-                }
-            },
-            NotificationCenter.default.addObserver(forName: SyncService.syncedSpacesDidChange, object: nil, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated {
-                    self?.live.close()
-                    self?.startLive()
-                }
-            },
-        ]
+        commitObserver = NotificationCenter.default.addObserver(forName: SpaceRepository.didCommit, object: nil, queue: .main) { [weak self] note in
+            guard note.userInfo?["wrote"] as? Bool == true else { return }
+            let changed = note.userInfo?["changed"] as? [String] ?? []
+            MainActor.assumeIsolated {
+                guard let space = SpaceRepository.shared.relativePath(of: root),
+                      changed.isEmpty || changed.contains(where: { $0.hasPrefix(space + "/") })
+                else { return }
+                self?.refreshFromDisk()
+            }
+        }
         languageObserver = NotificationCenter.default.addObserver(forName: LanguageServerManager.didChange, object: nil,
                                                                   queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.restartLanguageServer() }
@@ -277,8 +251,8 @@ final class Workspace: EditorLanguage {
     func markdownEditorDidChange(_ new: String) {
         guard new != text, selectedKind?.isEditable == true else { return }
         let edit = textDifference(old: text, new: new)
-        let change = LiveResult.Edit(location: Int(edit.range.location), length: Int(edit.range.length), text: edit.newText)
-        if showsMarkdownSource, live.applyEdits?([change]) == true { return }
+        let change = EditorEdit(location: Int(edit.range.location), length: Int(edit.range.length), text: edit.newText)
+        if showsMarkdownSource, editing.apply?([change]) == true { return }
         textDidChange(new, live: false)
     }
 
@@ -442,7 +416,6 @@ final class Workspace: EditorLanguage {
         if kind == .typst { languageClient()?.open(url, text: text) }
         revision += 1
         schedulePersist()
-        startLive()
         updateSolvengDiagnostics()
         scheduleSolvengCheck(delay: 0)
     }
@@ -495,12 +468,6 @@ final class Workspace: EditorLanguage {
             return
         }
         NSSound.beep()
-    }
-
-    /// Live editing covers the shown text file of a synced space; it's (re)started on selection and sync changes.
-    func startLive() {
-        guard selectedKind?.isEditable == true, let file = selectedFile else { return live.close() }
-        live.open(relative(file), text: text)
     }
 
     func reveal(_ diagnostic: Diagnostic) {
@@ -579,7 +546,6 @@ final class Workspace: EditorLanguage {
 
     func editorStateDidChange(_ state: EditorState) {
         let range = NSRange(location: state.selection, length: state.length)
-        live.selectionDidChange(range)
         if selection != range { selection = range }
         guard let url = selectedFile, editorStates[url] != state else { return }
         editorStates[url] = state
@@ -704,7 +670,6 @@ final class Workspace: EditorLanguage {
             text = disk
             buffers[selected] = disk
             revision += 1
-            live.textDidChange()
         }
         if let selected = selectedFile, selectedKind == .pdf {
             let data = try? Data(contentsOf: selected)
@@ -990,7 +955,6 @@ final class Workspace: EditorLanguage {
             revision += 1
             if let main = defaultMain(), !gone(main) { select(main) }
         }
-        startLive()
         schedulePersist()
     }
 
@@ -1018,7 +982,6 @@ final class Workspace: EditorLanguage {
             PaletteDialog.error(error)
             return false
         }
-        // Shares at or inside the moved item follow it instead of losing their folder.
         SpaceRepository.shared.noteMoved(from: url, to: target)
         followMove(FileMove(from: url, to: target))
         reloadTree()
@@ -1059,7 +1022,6 @@ final class Workspace: EditorLanguage {
         if let selectedFile { selectedKind = FileKind(url: selectedFile) }
         solvengContextCache = nil
         restartLanguageServer()
-        startLive()
         if !dirty.isEmpty { scheduleAutosave() }
         schedulePersist()
     }
@@ -1146,7 +1108,6 @@ final class Workspace: EditorLanguage {
         text = newText
         buffers[url] = newText
         siblings.forEach { $0.siblingDidEdit(url, text: newText) }
-        self.live.textDidChange()
         if selectedKind == .typst { languageClient()?.change(url, text: newText) }
         // External compilers only see the disk, so every edit is saved right away.
         if case .binary = CompilerManager.shared.active {
@@ -1160,10 +1121,10 @@ final class Workspace: EditorLanguage {
     }
 
     /// Edits only reach disk every 30 s and on file, window or app switches; the built-in compiler reads the buffers.
-    /// Synced spaces save within a second, so the other devices keep up; repository spaces within two, for their history.
+    /// Repository spaces save within two seconds, for their history.
     private func scheduleAutosave() {
         guard autosaveTask == nil else { return }
-        let delay: Double = SyncService.shared.syncsAnything(in: root) ? 1 : SpaceList.isInRepository(root) ? 2 : 30
+        let delay: Double = SpaceList.isInRepository(root) ? 2 : 30
         autosaveTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled else { return }
@@ -1206,7 +1167,6 @@ final class Workspace: EditorLanguage {
         if url == selectedFile {
             text = new
             editorNeedsReload = true
-            self.live.textDidChange()
         }
         if FileKind(url: url) == .typst { languageClient()?.change(url, text: new) }
         if case .binary = CompilerManager.shared.active {
@@ -1239,9 +1199,9 @@ final class Workspace: EditorLanguage {
         if url == selectedFile, selectedKind?.isEditable == true {
             let old = text
             let edit = textDifference(old: old, new: new)
-            let change = LiveResult.Edit(location: Int(edit.range.location), length: Int(edit.range.length), text: edit.newText)
+            let change = EditorEdit(location: Int(edit.range.location), length: Int(edit.range.length), text: edit.newText)
             // Through the editor, so this window keeps its caret, scroll and undo.
-            if live.applyEdits?([change]) == true { return }
+            if editing.apply?([change]) == true { return }
             text = new
             editorNeedsReload = true
             reloadEditorIfNeeded()
@@ -2115,8 +2075,7 @@ final class Workspace: EditorLanguage {
         if let fontObserver { NotificationCenter.default.removeObserver(fontObserver) }
         if let languageObserver { NotificationCenter.default.removeObserver(languageObserver) }
         if let packageObserver { NotificationCenter.default.removeObserver(packageObserver) }
-        syncObservers.forEach(NotificationCenter.default.removeObserver)
-        live.stop()
+        if let commitObserver { NotificationCenter.default.removeObserver(commitObserver) }
         language?.stop()
         language = nil
     }

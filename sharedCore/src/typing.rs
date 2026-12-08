@@ -4,8 +4,7 @@ use crate::utf16::Utf16;
 
 /// A key's change: replace `edit`, then put the caret at `caret`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Record))]
-#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize, tsify::Tsify))]
+#[derive(uniffi::Record)]
 pub struct Typing {
     pub from: i32,
     pub to: i32,
@@ -53,7 +52,7 @@ fn unit(indent: &str) -> &'static str {
 }
 
 /// Enter with `from..to` selected; `syntax` is `"typst"`, `"markdown"` or anything else for plain text.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn newline(text: &str, from: i32, to: i32, syntax: &str) -> Typing {
     let t = Utf16::new(text);
     let (from, mut to) = (t.clamp(from.min(to)), t.clamp(from.max(to)));
@@ -108,7 +107,7 @@ pub fn newline(text: &str, from: i32, to: i32, syntax: &str) -> Typing {
 
 /// Backspace at `caret` with nothing selected; None leaves it to the editor. `pairs` lists openers each followed by
 /// its closer (`"()[]\"\""`), empty ones going together.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn backspace(text: &str, caret: i32, pairs: &str) -> Option<Typing> {
     let t = Utf16::new(text);
     let at = t.clamp(caret);

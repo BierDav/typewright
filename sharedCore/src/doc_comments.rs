@@ -25,13 +25,13 @@ struct Documented {
 /// The function defined on `line` (zero-based) of `source` as tinymist's hover shows functions: a `let name(…)`
 /// signature, the description and a section per parameter. None unless its doc comment documents parameters
 /// its signature doesn't name.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn overridden_function_docs(source: &str, line: i32) -> Option<String> {
     documented(source, line).map(|f| render(&f))
 }
 
 /// One parameter of such a function, for hovering its argument: its signature and docs.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn overridden_parameter_docs(source: &str, line: i32, name: &str) -> Option<String> {
     let f = documented(source, line)?;
     let p = f.parameters.iter().find(|p| p.name == name)?;
@@ -40,7 +40,7 @@ pub fn overridden_parameter_docs(source: &str, line: i32, name: &str) -> Option<
 
 /// tinymist's hover after it failed to evaluate a doc comment as typst (an example like `#show: f(…)` in a plain
 /// `//` comment): its error block goes, the raw comment stays, with lines starting with `#` shown as code.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn repair_unparsed_docs(markdown: &str) -> String {
     const ERROR: &str = "```\nfailed to parse docs:";
     let Some(start) = markdown.find(ERROR) else { return markdown.to_string() };

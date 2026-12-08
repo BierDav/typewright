@@ -81,7 +81,7 @@ private struct MigrationSheet: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Import External Spaces")
                 .font(.headline)
-            Text("Import external spaces into the library to keep a history of their changes and enable device sync. You can keep the original, replace it with a link, or move it to the Trash.")
+            Text("Import external spaces into the library to keep a history of their changes. You can keep the original, replace it with a link, or move it to the Trash.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Form {

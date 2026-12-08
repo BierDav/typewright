@@ -256,7 +256,6 @@ struct SidebarView: View {
         items.append(.init("Reveal in Finder", "folder") { NSWorkspace.shared.activateFileViewerSelecting([node.url]) })
         if SpaceList.isInRepository(workspace.root) {
             items.append(.init("Link to…", "link") { Opener.shared.link(node.url) })
-            items.append(.init("Share…", "person.badge.plus") { Invites.share(node.url) })
         }
         items.append(.init("Copy Absolute Path", "doc.on.doc") { copyPath(node.url) })
         items.append(.init("Copy Relative Path", "doc.on.doc") {
@@ -283,7 +282,6 @@ struct SidebarView: View {
             .init("Copy Path", "doc.on.doc") { copyPath(workspace.root) },
         ] + (SpaceList.isInRepository(workspace.root) ? [
             .init("Link to…", "link") { Opener.shared.link(workspace.root) },
-            .init("Share…", "person.badge.plus") { Invites.share(workspace.root) },
             .init("Show Recently Deleted", "trash.slash") { RecentlyDeleted.show(in: workspace.root) },
         ] : []) + [
             .divider,
@@ -596,7 +594,6 @@ private struct SpaceHeader: View {
             }
             Spacer(minLength: 0)
             if isExternal { ExternalSpaceBadge() }
-            SharingBadge(url: url)
             if hovered && canReveal && !renaming {
                 Button(action: onReveal) {
                     ZenIcon(systemName: "scope", size: 24, idleFill: false)
@@ -741,7 +738,6 @@ private struct FileRow: View {
             }
             Spacer(minLength: 0)
             if SpaceRepository.shared.hasConflict(node.url) && !(isFolder && (hovered || menuOpen)) { ConflictBadge() }
-            SharingBadge(url: node.url)
             if isFolder && !isRenaming && (hovered || menuOpen) {
                 ZenMenuButton(systemName: "ellipsis", onOpenChange: { menuOpen = $0 }, items: menuItems)
                     .help("More")

@@ -215,7 +215,6 @@ struct SpacesPane: View {
     @State private var scrolled = false
     @State private var springSpace: URL?
     @State private var springTask: Task<Void, Never>?
-    private let sync = SyncService.shared
 
     private static let rowHeight: CGFloat = 42
     private static let pitch = rowHeight + 2
@@ -307,7 +306,7 @@ struct SpacesPane: View {
                         Workspace.importItems(urls, intoSpace: url, copy: copy, undoManager: state.undoManager)
                     }) {
                         SpaceRow(url: url, isCurrent: url.path == current, isHighlighted: focused && highlighted == url,
-                                 isDragged: drag?.url == url, isSynced: sync.isSynced(url), isShared: sync.isShared(url), status: sync.status(for: url),
+                                 isDragged: drag?.url == url,
                                  isRenaming: renaming == url, shortcut: shortcutHints.visible && index < 9 ? index + 1 : nil) {
                             open(url)
                         } onStartRename: {
@@ -325,8 +324,6 @@ struct SpacesPane: View {
                             } else {
                                 Opener.shared.forgetSpace(url, in: state)
                             }
-                        } onInvite: {
-                            Invites.share(url)
                         } onDrag: { offset in
                             drag = (url, offset)
                         } onDrop: {
@@ -350,22 +347,6 @@ struct SpacesPane: View {
                 }
                 NewSpaceRow { Opener.shared.newSpace(in: state) } onImport: { Opener.shared.openPanel(in: state) }
                     .offset(y: externalDrop == nil ? 0 : Self.pitch)
-                if !sync.elsewhere.isEmpty {
-                    Text("On Other Devices")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal, 10)
-                        .padding(.top, 10)
-                        .padding(.bottom, 2)
-                    ForEach(sync.elsewhere) { share in
-                        ElsewhereSpaceRow(name: share.name) {
-                            download(share)
-                        } onRemove: {
-                            removeEverywhere(share.id, name: share.name)
-                        }
-                    }
-                }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
@@ -487,41 +468,6 @@ struct SpacesPane: View {
         }
     }
 
-    /// Every device stops syncing the space; their files stay where they are.
-    private func removeEverywhere(_ id: String, name: String) {
-        var detail = "Your devices stop syncing this space. Their copies of the files stay where they are."
-        if sync.accountShares.contains(where: { $0.id == id && $0.shared }) {
-            detail += " Others it's shared with keep syncing it among themselves."
-        }
-        let choice = PaletteDialog.choose("Remove “\(name)” from all devices?", detail: detail, choices: [
-            PaletteDialog.Choice(id: "remove", title: "Remove", icon: "trash", destructive: true),
-            PaletteDialog.Choice(id: "cancel", title: "Cancel", icon: "xmark"),
-        ], over: state.window)
-        guard choice == "remove" else { return }
-        withAnimation(.smooth(duration: 0.2)) { sync.removeEverywhere(id) }
-    }
-
-    /// Spaces come back as spaces; a folder or file shared on another device asks where it goes. Opens it while its
-    /// files arrive.
-    private func download(_ share: AccountShare) {
-        if share.kind == .space {
-            state.ask(Invites.downloadPage(share) { join(share, at: sync.suggestedDestination(for: share)) })
-        } else {
-            LibraryDestination.choose(name: share.name, file: share.kind == .file, in: sync.repository, state: state) { destination in
-                join(share, at: destination)
-            }
-        }
-    }
-
-    private func join(_ share: AccountShare, at destination: URL) {
-        guard let joined = sync.join(share, at: destination) else {
-            PaletteDialog.message("Couldn't download “\(share.name)”.", detail: sync.lastError, over: state.window)
-            return
-        }
-        onChange()
-        if share.kind == .space { Opener.shared.open(joined, in: state) } else { Invites.reveal(joined) }
-    }
-
     private func springOpen(_ url: URL) {
         guard springSpace != url else { return }
         springTask?.cancel()
@@ -548,9 +494,6 @@ private struct SpaceRow: View {
     let isCurrent: Bool
     let isHighlighted: Bool
     let isDragged: Bool
-    let isSynced: Bool
-    let isShared: Bool
-    let status: ShareStatus?
     let isRenaming: Bool
     /// The ⌘ number shown while ⌘ is held.
     let shortcut: Int?
@@ -558,7 +501,6 @@ private struct SpaceRow: View {
     let onStartRename: () -> Void
     let onRename: (String?) -> Void
     let onForget: () -> Void
-    let onInvite: () -> Void
     let onDrag: (CGFloat) -> Void
     let onDrop: () -> Void
     @State private var hovered = false
@@ -594,18 +536,6 @@ private struct SpaceRow: View {
                     .padding(.vertical, 1)
                     .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
                     .transition(.opacity.combined(with: .scale(scale: 0.8)))
-            } else if inRepository {
-                Button(action: onInvite) {
-                    if isSynced || isShared {
-                        SyncStatusLabel(status: status, shared: isShared, synced: isSynced)
-                    } else {
-                        Image(systemName: "person.badge.plus")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-                .buttonStyle(.borderless)
-                .help("Sharing…")
             }
             if shortcut == nil, SpaceFolders.isGitRepository(url) {
                 Image(systemName: "exclamationmark.triangle")
@@ -656,8 +586,6 @@ private struct SpaceRow: View {
             Button("Copy Path") { copyPath(url) }
             Divider()
             if inRepository {
-                Button("Share…", action: onInvite)
-                Divider()
                 Button("Link to…") { Opener.shared.link(url) }
                 Button("Show Recently Deleted") { RecentlyDeleted.show(in: url) }
                 Divider()
@@ -707,39 +635,6 @@ private struct NewSpaceRow: View {
         .animation(.easeOut(duration: 0.12), value: hovered)
         .contextMenu { Button("Import Folder as Space…", action: onImport) }
         .help("Make a new space")
-    }
-}
-
-/// A space from the user's other devices; clicking downloads it.
-private struct ElsewhereSpaceRow: View {
-    let name: String
-    let action: () -> Void
-    let onRemove: () -> Void
-    @State private var hovered = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                Image(systemName: "icloud.and.arrow.down").frame(width: 16)
-                Text(name).lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .font(.system(size: 13))
-            .foregroundStyle(.secondary)
-            .padding(.horizontal, 10)
-            .frame(height: 34)
-            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Color.primary.opacity(hovered ? 0.06 : 0)))
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        }
-        .buttonStyle(ZenRowPressStyle())
-        .onHover { hovered = $0 }
-        .animation(.easeOut(duration: 0.12), value: hovered)
-        .help("Download “\(name)” from your other devices")
-        .contextMenu {
-            Button("Download…", action: action)
-            Divider()
-            Button("Remove From All Devices…", action: onRemove)
-        }
     }
 }
 

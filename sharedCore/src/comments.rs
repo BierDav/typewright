@@ -2,7 +2,7 @@ use crate::text::TextRange;
 use crate::utf16::Utf16;
 
 /// Finds the innermost complete block containing the selection within comment syntax regions.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn enclosing_block_comment(
     selection: TextRange,
     text: &str,

@@ -25,7 +25,7 @@ in the app first. It always uses the bundled compiler even if the app's preview 
 `info` reports the compiler version, inferred project root and resolved font folders. Use `--root DIR` to override
 the inferred root, especially for projects outside this library. Run `--help` for available commands and options.
 
-Keep generated output outside the library so it does not become history or sync content. `check` writes no output;
+Keep generated output outside the library so it does not become history. `check` writes no output;
 `compile` requires an output path and supports PDF and HTML. `--dark` forces the exported HTML's browser color
 preference to dark, including adaptive CSS, regardless of the OS theme; fixed document colors remain the author's.
 Read diagnostics and check the exit status: 0 success, 1 compilation or I/O failure, 2 invalid usage.
@@ -45,18 +45,17 @@ documentation instead of guessing APIs. The CLI may download missing packages du
 
 ## Repository and app coordination
 
-Typewright commits automatically and may update files through sync while you work. Re-read changed files before
-editing and preserve concurrent user changes. Prefer small edits within the requested space. Move and rename
-synced items through the app so share paths follow them.
+Typewright commits automatically while you work. Re-read changed files before editing and preserve concurrent
+user changes. Prefer small edits within the requested space.
 
 On macOS, `.git` and `.jj` share the working folder. Prefer jj for history and inspect `jj status`, `jj diff`,
 `jj log` and `jj tw-help` when available. Resolve conflicts by editing their contents or using `jj resolve`;
-the app records and syncs the resolution. Binary and large files may deliberately be untracked; do not force-track them.
+the app records the resolution. Binary and large files may deliberately be untracked; do not force-track them.
 
 If you only have Git, be careful: jj owns the working copy and history. Detached HEAD is normal, not damage.
 Use Git for inspection (`git status`, `git diff`, `git log`, `git show`) and edit document files normally;
 Typewright records those edits. Git's index and conflict display do not represent jj's state.
 Do not run `git init`, `git add`, `git commit`, `git switch`, `git checkout`, `git reset`, `git restore`,
 `git clean`, `git rebase`, `git merge`, `git gc` or `git prune` to fix or tidy this library.
-Do not delete or edit `.jj` or `.git`, change colocation, rewrite refs (especially `refs/typewright/shares/*`),
+Do not delete or edit `.jj` or `.git`, change colocation, rewrite refs,
 or push the library to a Git remote. Use the app or jj for history operations; report when jj is unavailable.
