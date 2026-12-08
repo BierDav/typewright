@@ -1,4 +1,4 @@
-//! Local whole-file versions, kept outside jj's trees and sync bundles.
+//! Local whole-file versions, kept outside jj's trees.
 use std::collections::BTreeSet;
 use std::fs;
 

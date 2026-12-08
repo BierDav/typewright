@@ -2,15 +2,14 @@ use std::collections::HashMap;
 
 /// A merged text; `conflicts` counts the regions both sides changed differently.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Record))]
-#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize, tsify::Tsify))]
+#[derive(uniffi::Record)]
 pub struct MergeResult {
     pub text: String,
     pub conflicts: i32,
 }
 
 /// Line-based three-way merge of two edits of `base`; conflicting regions get git-style markers.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn merge3(base: &str, local: &str, remote: &str) -> MergeResult {
     let unchanged = |text: &str| MergeResult { text: text.to_string(), conflicts: 0 };
     if local == remote || remote == base {

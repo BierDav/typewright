@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TypewrightCore
 
 /// How many old versions to keep, like a backup prune; see `twj_squash` in `JJBridge.h`. Negative means all.
 struct RetentionPolicy: Codable, Equatable {
@@ -26,7 +27,11 @@ struct HistorySettings: View {
         weekly: "historyKeepWeekly", monthly: "historyKeepMonthly", yearly: "historyKeepYearly"
     )
 
+    /// Keeps the key from when the limit was a Devices setting.
+    static let lfsLimitKey = "syncLFSThresholdMB"
+
     @AppStorage(squashKey) private var squash = true
+    @AppStorage(lfsLimitKey) private var lfsLimit = defaultLfsThreshold() / 1_048_576
     @AppStorage(keys.last) private var last = RetentionPolicy.standard.last
     @AppStorage(keys.hourly) private var hourly = RetentionPolicy.standard.hourly
     @AppStorage(keys.daily) private var daily = RetentionPolicy.standard.daily
@@ -44,6 +49,12 @@ struct HistorySettings: View {
             daily: max(value(keys.daily, standard.daily), 0), weekly: max(value(keys.weekly, standard.weekly), 0),
             monthly: max(value(keys.monthly, standard.monthly), 0), yearly: value(keys.yearly, standard.yearly)
         )
+    }
+
+    /// Files above this size, in megabytes, are kept out of history.
+    static func lfsLimitMB(_ defaults: UserDefaults = .standard) -> Double {
+        let saved = defaults.double(forKey: lfsLimitKey)
+        return saved > 0 ? saved : defaultLfsThreshold() / 1_048_576
     }
 
     /// Drops the old days setting, so the new defaults apply.
@@ -120,6 +131,24 @@ struct HistorySettings: View {
                     Button("Restore Defaults") { restoreDefaults() }
                         .disabled(currentPolicy == .standard)
                 }
+            }
+
+            Section {
+                LabeledContent("Size limit") {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        TextField("Size limit", value: $lfsLimit, format: .number)
+                            .labelsHidden()
+                            .frame(width: 60)
+                            .multilineTextAlignment(.trailing)
+                        Text("MB").foregroundStyle(.secondary)
+                    }
+                }
+                .onChange(of: lfsLimit) { _, mb in SpaceRepository.shared.setLFSLimit(megabytes: mb) }
+            } header: {
+                Text("Large and Binary Files")
+            } footer: {
+                Text("Text files up to this size keep a line by line history. Larger files and binary files like PDFs, Office documents and images keep whole copies outside it instead.")
+                    .foregroundStyle(.secondary)
             }
         }
         .formStyle(.grouped)

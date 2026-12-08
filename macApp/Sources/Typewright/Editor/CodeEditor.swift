@@ -3,6 +3,19 @@ import SwiftUI
 import TypewrightCore
 import UniformTypeIdentifiers
 
+/// A replacement in the editor's text, in UTF-16 offsets.
+struct EditorEdit: Equatable {
+    let location: Int
+    let length: Int
+    let text: String
+}
+
+/// Lets a workspace change the shown text through its editor, which keeps the caret and scroll in place.
+@MainActor
+final class EditorEditing {
+    var apply: (([EditorEdit]) -> Bool)?
+}
+
 /// A use of a symbol, listed when ⌘B is pressed on its definition.
 struct SymbolUsage {
     let location: SourceLocation
@@ -674,10 +687,6 @@ final class TypstTextView: NSTextView, NSLayoutManagerDelegate {
     var brackets: [NSRange] = [] {
         didSet { if brackets != oldValue { needsDisplay = true } }
     }
-    /// Carets and selections of other devices editing the same file.
-    var remoteCursors: [RemoteCursor] = [] {
-        didSet { if remoteCursors != oldValue { needsDisplay = true } }
-    }
 
     // MARK: Wrap guide
 
@@ -1122,7 +1131,6 @@ final class TypstTextView: NSTextView, NSLayoutManagerDelegate {
         super.draw(dirtyRect)
         drawSoftWrapHints(in: dirtyRect)
         drawCollapsedSegmentUnderlines(in: dirtyRect)
-        drawRemoteCursors(in: dirtyRect)
         for literal in swatches {
             guard let rect = swatchRect(for: literal), rect.intersects(dirtyRect) else { continue }
             let path = NSBezierPath(roundedRect: rect, xRadius: 3, yRadius: 3)
@@ -1134,34 +1142,6 @@ final class TypstTextView: NSTextView, NSLayoutManagerDelegate {
             NSColor.separatorColor.setStroke()
             path.lineWidth = 1
             path.stroke()
-        }
-    }
-
-    /// Each device's selection tinted in its color, a caret and its name above it.
-    private func drawRemoteCursors(in dirtyRect: NSRect) {
-        guard let lm = layoutManager, let container = textContainer else { return }
-        let length = (string as NSString).length
-        let label = NSFont.systemFont(ofSize: 9, weight: .semibold)
-        for cursor in remoteCursors where NSMaxRange(cursor.range) <= length {
-            let color = cursor.color
-            if cursor.range.length > 0 {
-                color.withAlphaComponent(0.2).setFill()
-                let glyphs = lm.glyphRange(forCharacterRange: cursor.range, actualCharacterRange: nil)
-                lm.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
-                                           in: container) { rect, _ in
-                    rect.offsetBy(dx: self.textContainerOrigin.x, dy: self.textContainerOrigin.y).fill()
-                }
-            }
-            guard let caret = caretRect(at: NSMaxRange(cursor.range)) else { continue }
-            let bar = NSRect(x: caret.minX, y: caret.minY, width: 2, height: caret.height)
-            guard bar.insetBy(dx: -150, dy: -20).intersects(dirtyRect) else { continue }
-            color.setFill()
-            bar.fill()
-            let name = NSAttributedString(string: cursor.name, attributes: [.font: label, .foregroundColor: NSColor.white])
-            let size = name.size()
-            let tag = NSRect(x: caret.minX, y: caret.minY - size.height - 1, width: size.width + 8, height: size.height + 1)
-            NSBezierPath(roundedRect: tag, xRadius: 3, yRadius: 3).fill()
-            name.draw(at: NSPoint(x: tag.minX + 4, y: tag.minY + 0.5))
         }
     }
 
@@ -1759,8 +1739,8 @@ struct CodeEditor: NSViewRepresentable {
     let onStateChange: (EditorState) -> Void
     /// Completions, docs, navigation, formatting and renaming; nil turns them off.
     var language: (any EditorLanguage)?
-    /// Edits and cursors of other devices with the same file open.
-    var live: LiveEditing?
+    /// Edits from elsewhere, like other windows or the Markdown block editor.
+    var editing: EditorEditing?
     /// Changes with each new solveng report from the compiler, which restyles the text.
     var solvengRevision = 0
     /// The Vim mode for the status bar, nil while Vim is off.
@@ -1885,37 +1865,16 @@ struct CodeEditor: NSViewRepresentable {
         tv.onExtractVariable = highlights ? { [weak c] in c?.extractVariable() } : nil
         tv.onInlineVariable = highlights ? { [weak c] in c?.inlineVariable() } : nil
         tv.onExtractFunction = highlights ? { [weak c] in c?.extractFunction(toScope: $0) } : nil
-        // While other devices edit along, undo takes back only this device's edits.
-        tv.onUndo = { [weak c, weak tv] in
-            if c?.undoRename() == true { return true }
-            guard let live = c?.live, live.isActive else { return false }
-            let files = (tv?.window?.windowController as? MainWindowController)?.state.undoManager
-            if let files, files.canUndo,
-               (files.journal.undo.last?.order ?? 0) > (live.journal.undo.last?.order ?? 0) {
-                files.undo()
-            } else if !live.undo(redo: false) { files?.undo() }
-            return true
-        }
+        tv.onUndo = { [weak c] in c?.undoRename() == true }
         tv.onQuickFix = { [weak c] in c?.showQuickFixes(at: $0) }
         tv.hasQuickFixes = { [weak c] in !(c?.quickFixes(at: $0).isEmpty ?? true) }
         c.hover?.fixesProvider = language.map { l in { l.quickFixes(for: $0) } }
         c.hover?.command = { [weak c] url in c?.runCommand(url) ?? false }
-        tv.onRedo = { [weak c, weak tv] in
-            if c?.redoRename() == true { return true }
-            guard let live = c?.live, live.isActive else { return false }
-            let files = (tv?.window?.windowController as? MainWindowController)?.state.undoManager
-            if let files, files.canRedo,
-               (files.journal.redo.last?.order ?? 0) > (live.journal.redo.last?.order ?? 0) {
-                files.redo()
-            } else if !live.undo(redo: true) { files?.redo() }
-            return true
-        }
-        if c.live !== live {
-            c.live?.applyEdits = nil
-            c.live?.showCursors = nil
-            c.live = live
-            live?.applyEdits = { [weak c] in c?.applyRemote($0) ?? false }
-            live?.showCursors = { [weak tv] in tv?.remoteCursors = $0 }
+        tv.onRedo = { [weak c] in c?.redoRename() == true }
+        if c.editing !== editing {
+            c.editing?.apply = nil
+            c.editing = editing
+            editing?.apply = { [weak c] in c?.applyEdits($0) ?? false }
         }
 
         let font = EditorFont.font(name: fontName, size: fontSize)
@@ -2059,16 +2018,16 @@ struct CodeEditor: NSViewRepresentable {
         var onChange: (String, Bool) -> Void = { _, _ in }
         var onStateChange: (EditorState) -> Void = { _ in }
         var isRestoring = false
-        weak var live: LiveEditing?
-        private var isApplyingRemote = false
+        weak var editing: EditorEditing?
+        private var isApplyingEdits = false
 
-        /// Edits from other devices: not undoable here, and the caret keeps its place in the text around them.
-        func applyRemote(_ edits: [LiveResult.Edit]) -> Bool {
+        /// Edits from elsewhere: not undoable here, and the caret keeps its place in the text around them.
+        func applyEdits(_ edits: [EditorEdit]) -> Bool {
             guard let tv = textView, let storage = tv.textStorage else { return false }
-            // A rename would mirror the remote text into its other ranges.
+            // A rename would mirror the new text into its other ranges.
             commitRename()
             var selection = tv.selectedRange()
-            func shift(_ position: Int, _ edit: LiveResult.Edit) -> Int {
+            func shift(_ position: Int, _ edit: EditorEdit) -> Int {
                 if position <= edit.location { return position }
                 if position >= edit.location + edit.length { return position + (edit.text as NSString).length - edit.length }
                 return edit.location
@@ -2082,10 +2041,10 @@ struct CodeEditor: NSViewRepresentable {
             }
             storage.endEditing()
             tv.undoManager?.enableUndoRegistration()
-            isApplyingRemote = true
+            isApplyingEdits = true
             tv.setSelectedRange(selection)
             textDidChange(Notification(name: NSText.didChangeNotification, object: tv))
-            isApplyingRemote = false
+            isApplyingEdits = false
             return true
         }
 
@@ -2204,7 +2163,7 @@ struct CodeEditor: NSViewRepresentable {
             }
             onChange(tv.string, isApplyingColor)
             find?.textDidChange()
-            if completion?.isEditing != true, !isApplyingRemote { completion?.textDidChange(typed: lastTyped) }
+            if completion?.isEditing != true, !isApplyingEdits { completion?.textDidChange(typed: lastTyped) }
             lastTyped = nil
         }
 

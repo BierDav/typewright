@@ -1,16 +1,14 @@
 use crate::text::{text_difference, TextEdit};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Record))]
-#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize, tsify::Tsify))]
+#[derive(uniffi::Record)]
 pub struct LineSelection {
     pub anchor: i32,
     pub head: i32,
 }
 
 #[derive(Debug)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Record))]
-#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize, tsify::Tsify))]
+#[derive(uniffi::Record)]
 pub struct LineChange {
     pub edit: TextEdit,
     pub selections: Vec<LineSelection>,
@@ -84,7 +82,7 @@ impl<'a> Lines<'a> {
     }
 }
 
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn current_line_selections(offsets: Vec<i32>, text: &str) -> Vec<LineSelection> {
     let lines = Lines::new(text);
     let mut rows: Vec<_> = offsets.iter().map(|&at| lines.row(at)).collect();
@@ -93,7 +91,7 @@ pub fn current_line_selections(offsets: Vec<i32>, text: &str) -> Vec<LineSelecti
     rows.iter().map(|&row| LineSelection { anchor: lines.starts[row], head: lines.starts.get(row + 1).copied().unwrap_or(lines.starts[row] + lines.length(row)) }).collect()
 }
 
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn copy_current_lines(offsets: Vec<i32>, text: &str) -> String {
     let lines = Lines::new(text);
     let selections: Vec<_> = offsets.iter().map(|&at| LineSelection { anchor: at, head: at }).collect();
@@ -109,13 +107,13 @@ pub fn copy_current_lines(offsets: Vec<i32>, text: &str) -> String {
     copied
 }
 
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn cut_current_lines(offsets: Vec<i32>, text: &str) -> LineChange {
     delete_selected_lines(offsets.iter().map(|&at| LineSelection { anchor: at, head: at }).collect(), text)
 }
 
 /// Deletes the lines the selections touch; each caret keeps its column on the line that follows.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn delete_selected_lines(selections: Vec<LineSelection>, text: &str) -> LineChange {
     let lines = Lines::new(text);
     let selected = lines.selected(&selections);
@@ -134,7 +132,7 @@ pub fn delete_selected_lines(selections: Vec<LineSelection>, text: &str) -> Line
 }
 
 /// Duplicates each selection after itself, selecting the copy, or the line of each caret, which moves to the copy.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn duplicate_selected_lines(selections: Vec<LineSelection>, text: &str) -> LineChange {
     let lines = Lines::new(text);
     let units: Vec<u16> = text.encode_utf16().collect();
@@ -172,7 +170,7 @@ pub fn duplicate_selected_lines(selections: Vec<LineSelection>, text: &str) -> L
     LineChange { edit: text_difference(text, &changed), selections }
 }
 
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn move_selected_lines(selections: Vec<LineSelection>, up: bool, text: &str) -> LineChange {
     let lines = Lines::new(text);
     let selected = lines.selected(&selections);

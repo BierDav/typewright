@@ -258,10 +258,6 @@ struct SpaceView: View {
             HStack(spacing: 12) {
                 if let vimMode { Text(vimMode).monospaced() }
                 caretStatus
-                if !workspace.live.participants.isEmpty {
-                    Label(workspace.live.participants.joined(separator: ", "), systemImage: "person.2.fill")
-                        .help("Also editing this file")
-                }
                 Spacer()
                 // Markdown has no preview to compile.
                 if !workspace.showsMarkdown {
@@ -302,7 +298,7 @@ struct SpaceView: View {
             onChange: workspace.textDidChange,
             onStateChange: workspace.editorStateDidChange,
             language: workspace.selectedKind == .typst ? workspace : nil,
-            live: workspace.live,
+            editing: workspace.editing,
             solvengRevision: workspace.solvengRevision,
             onVimModeChange: { vimMode = $0 },
             onJump: workspace.recordJump(from:),

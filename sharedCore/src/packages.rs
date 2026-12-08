@@ -5,8 +5,7 @@ use std::sync::LazyLock;
 
 /// A package's name and version from its `typst.toml`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Record))]
-#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize, tsify::Tsify))]
+#[derive(uniffi::Record)]
 pub struct PackageManifest {
     pub name: String,
     pub version: String,
@@ -17,7 +16,7 @@ fn is_spec_char(c: char) -> bool {
 }
 
 /// Where the package spec (`@local/name:1.0.0`) being typed starts, its `@`, when `offset` is inside a `"@…` string, else -1.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn package_spec_start(text: &str, offset: i32) -> i32 {
     let t = Utf16::new(text);
     let mut i = t.clamp(offset);
@@ -28,7 +27,7 @@ pub fn package_spec_start(text: &str, offset: i32) -> i32 {
 }
 
 /// Specs offered for `typed`: every version once a name is complete, else the newest version of each package.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn package_candidates(typed: &str, specs: Vec<String>) -> Vec<String> {
     let name = |spec: &str| spec.split(':').next().unwrap_or_default().to_string();
     if typed.contains(':') {
@@ -48,7 +47,7 @@ static VERSION: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9]+\.[0-9]+\
 
 /// The clone URL for `owner/repo`, a github.com link (also to a tree or `.git`), or any other git URL as is;
 /// None when it's none of these.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn package_clone_url(input: &str) -> Option<String> {
     let text = input.trim();
     let text = text.strip_suffix('/').unwrap_or(text);
@@ -86,7 +85,7 @@ pub fn namespace_packages(paths: &[String]) -> Vec<String> {
 }
 
 /// The repository's name from its clone URL, e.g. for a namespace made of the whole repository.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn package_repo_name(url: &str) -> String {
     let url = url.strip_suffix('/').unwrap_or(url);
     let name = url.rsplit('/').next().unwrap_or(url);
@@ -95,7 +94,7 @@ pub fn package_repo_name(url: &str) -> String {
 }
 
 /// `name` and `version` of the `[package]` table; None when either is missing.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn package_manifest(toml: &str) -> Option<PackageManifest> {
     let (mut in_package, mut name, mut version) = (false, None, None);
     for raw in crate::utf16::lines(toml) {
@@ -131,7 +130,7 @@ fn unquote(text: &str, quote: char) -> &str {
 /// Edits applying a package's function to the whole document, like `#show: letmeout`. An existing `#import` of the
 /// package is reused: the rule goes right below it, naming the function as that import makes it visible (adding it to
 /// an item list that lacks it). Without one, `spec` is imported at the top.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn show_rule_edits(text: &str, package: &str, function: &str, spec: &str) -> Vec<crate::text::TextEdit> {
     let at = |byte: usize| crate::utf16::len(&text[..byte]);
     let edit = |byte: usize, new_text: String| crate::text::TextEdit {
@@ -161,7 +160,7 @@ pub fn show_rule_edits(text: &str, package: &str, function: &str, spec: &str) ->
 }
 
 /// Whether the text has a top-level `#import` of `package`, from any namespace.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn imports_package(text: &str, package: &str) -> bool {
     package_import(text, package).is_some()
 }

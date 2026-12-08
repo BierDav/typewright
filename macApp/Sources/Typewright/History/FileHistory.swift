@@ -34,7 +34,7 @@ enum FileHistory {
     /// Whole-file versions have previews instead of line diffs.
     static func isLFS(_ file: URL) -> Bool {
         let size = (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-        if Double(size) > SyncService.shared.lfsThresholdMB * 1_048_576 { return true }
+        if Double(size) > HistorySettings.lfsLimitMB() * 1_048_576 { return true }
         guard let handle = try? FileHandle(forReadingFrom: file) else { return false }
         defer { try? handle.close() }
         return (try? handle.read(upToCount: 8192))?.contains(0) ?? false

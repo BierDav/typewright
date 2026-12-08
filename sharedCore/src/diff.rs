@@ -2,9 +2,7 @@ use crate::merge::matches;
 
 /// How a run of lines differs between two texts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Enum))]
-#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize, tsify::Tsify))]
-#[cfg_attr(target_arch = "wasm32", serde(rename_all = "lowercase"))]
+#[derive(uniffi::Enum)]
 pub enum DiffKind {
     Same,
     Added,
@@ -13,15 +11,14 @@ pub enum DiffKind {
 
 /// Consecutive lines of one kind, without their line breaks.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Record))]
-#[cfg_attr(target_arch = "wasm32", derive(serde::Serialize, serde::Deserialize, tsify::Tsify))]
+#[derive(uniffi::Record)]
 pub struct DiffHunk {
     pub kind: DiffKind,
     pub lines: Vec<String>,
 }
 
 /// Line diff from `old` to `new` along a shortest edit script (Myers); removals come before additions.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn line_diff(old: &str, new: &str) -> Vec<DiffHunk> {
     let (a, b): (Vec<&str>, Vec<&str>) = (old.lines().collect(), new.lines().collect());
     let matched = matches(&a, &b);
@@ -48,7 +45,7 @@ pub fn line_diff(old: &str, new: &str) -> Vec<DiffHunk> {
 
 /// A zero-based, half-open range of lines traced into an older text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-#[cfg_attr(not(target_arch = "wasm32"), derive(uniffi::Record))]
+#[derive(uniffi::Record)]
 pub struct HistoryLines {
     pub start: u32,
     pub end: u32,
@@ -56,7 +53,7 @@ pub struct HistoryLines {
 }
 
 /// Tracks whole selected lines backward, including replacements but excluding adjacent insertions.
-#[cfg_attr(not(target_arch = "wasm32"), uniffi::export)]
+#[uniffi::export]
 pub fn trace_history_lines(old: &str, new: &str, start: u32, end: u32) -> HistoryLines {
     let hunks = line_diff(old, new);
     let (start, end) = (start as usize, end as usize);

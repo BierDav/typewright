@@ -29,12 +29,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task { await CompilerManager.shared.setUp() }
         Task { await LanguageServerManager.shared.setUp() }
         if !Self.isTesting { Task { await PackageLibrary.shared.refreshUniverse() } }
-        SyncService.shared.restart()
         Opener.shared.restoreSession()
         LibraryWatcher.shared.start()
         // Tests run inside the app and must not commit to the user's spaces.
         if !Self.isTesting {
-            SpaceRepository.shared.setLFSLimit(megabytes: SyncService.shared.lfsThresholdMB)
+            SpaceRepository.shared.setLFSLimit(megabytes: HistorySettings.lfsLimitMB())
             CommitScheduler.shared.start()
         }
         Opener.shared.installShortcuts()
@@ -54,7 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
-            if Invites.handles(url) { Invites.open(url) } else { Opener.shared.openFromOutside(url) }
+            Opener.shared.openFromOutside(url)
         }
     }
 

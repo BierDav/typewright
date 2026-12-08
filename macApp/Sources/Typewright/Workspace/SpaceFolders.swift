@@ -38,7 +38,7 @@ enum SpaceFolders {
     /// A jj workspace added inside the library: jj never tracks it, and it isn't a space.
     static func isWorkspace(_ url: URL) -> Bool { has(".jj", in: url) }
 
-    /// jj skips folders holding a `.git`, so a git checkout gets no history and doesn't sync.
+    /// jj skips folders holding a `.git`, so a git checkout gets no history.
     static func isGitRepository(_ url: URL) -> Bool { has(".git", in: url) }
 
     /// The git checkout `url` lies in, looking up to (not including) `root`.
@@ -53,7 +53,7 @@ enum SpaceFolders {
     }
 
     /// Shown wherever a git checkout's missing history would surprise.
-    static let gitRepositoryNote = "Git repository: Typewright keeps no history for it and won't sync it."
+    static let gitRepositoryNote = "Git repository: Typewright keeps no history for it."
 
     private static func has(_ name: String, in url: URL) -> Bool {
         (try? url.appendingPathComponent(name).checkResourceIsReachable()) == true
