@@ -86,6 +86,7 @@ final class PackageLibrary {
     private(set) var isOnline = false
     @ObservationIgnored private var universeByName: [String: [UniversePackage]] = [:]
     @ObservationIgnored private var refreshingUniverse = false
+    @ObservationIgnored private var watchers: [String: FolderWatcher] = [:]
 
     private static let universeURL = URL(string: "https://packages.typst.org/preview/index.json")!
     private static let universeCache = URL.applicationSupportDirectory.appending(path: "Typewright/packages-index.json")
@@ -117,6 +118,27 @@ final class PackageLibrary {
             guard target != nil || fm.fileExists(atPath: url.path, isDirectory: &isDir) && isDir.boolValue else { return nil }
             return Namespace(name: name, url: url, target: target, packages: Self.packages(in: url, namespace: name))
         }
+        watch()
+    }
+
+    /// Watches the local namespaces and the folders linked into them, so a version bump in a `typst.toml` relinks at
+    /// once: imports of the old version fail and their quick fix offers the new one.
+    private func watch() {
+        try? FileManager.default.createDirectory(at: dataDirectory, withIntermediateDirectories: true)
+        let paths = Set(([dataDirectory] + namespaces.compactMap(\.target)).map(\.standardizedFileURL.path))
+        watchers = watchers.filter { paths.contains($0.key) }
+        for path in paths where watchers[path] == nil {
+            watchers[path] = FolderWatcher(URL(fileURLWithPath: path), contentChangesOnly: true) { [weak self] changed in
+                guard changed.contains(where: { !$0.contains("/.git/") }) else { return }
+                MainActor.assumeIsolated { self?.rescan() }
+            }
+        }
+    }
+
+    private func rescan() {
+        let before = namespaces
+        refresh()
+        if namespaces != before { NotificationCenter.default.post(name: Self.didChange, object: nil) }
     }
 
     // MARK: - Typst Universe
@@ -435,7 +457,11 @@ final class PackageLibrary {
         for package in manifested(packages(in: folder, namespace: "")) { wanted["\(package.name)/\(package.version)"] = package.url }
         for repo in repositories(in: folder) { wanted["\(repo.name)/\(repo.version)"] = repo.url }
         try? fm.createDirectory(at: namespace, withIntermediateDirectories: true)
-        try? (folder.path + "\n").write(to: namespace.appending(path: linkMarker), atomically: true, encoding: .utf8)
+        // Rewriting an unchanged marker would wake the folder watcher again.
+        let marker = namespace.appending(path: linkMarker)
+        if (try? String(contentsOf: marker, encoding: .utf8)) != folder.path + "\n" {
+            try? (folder.path + "\n").write(to: marker, atomically: true, encoding: .utf8)
+        }
         // Only links are removed, never what they point at.
         for name in (try? fm.contentsOfDirectory(atPath: namespace.path)) ?? [] where !name.hasPrefix(".") {
             let dir = namespace.appending(path: name)
