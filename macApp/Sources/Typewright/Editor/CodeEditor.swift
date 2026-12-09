@@ -214,6 +214,8 @@ final class TypstTextView: NSTextView, NSLayoutManagerDelegate {
 
     /// Openers and the closers typed along with them; empty turns it off.
     var autoPairs: [Character: Character] = [:]
+    /// Markers that wrap a selection like a pair but don't pair at a caret (`*strong*`, `_emph_`).
+    var wrapMarkers: Set<Character> = []
 
     override func insertText(_ string: Any, replacementRange: NSRange) {
         if isColumnMode, replacementRange.location == NSNotFound || replacementRange == selectedRange(),
@@ -241,7 +243,8 @@ final class TypstTextView: NSTextView, NSLayoutManagerDelegate {
         if selection.length == 0, closers.contains(c), next == c, previous != "\\" {
             return setSelectedRange(NSRange(location: selection.location + 1, length: 0))
         }
-        guard let closer = autoPairs[c], previous != "\\" else { return super.insertText(string, replacementRange: replacementRange) }
+        guard let closer = autoPairs[c] ?? (selection.length > 0 && wrapMarkers.contains(c) ? c : nil), previous != "\\"
+        else { return super.insertText(string, replacementRange: replacementRange) }
         // A selection gets wrapped and stays selected.
         if selection.length > 0 {
             let inner = s.substring(with: selection)
@@ -1841,6 +1844,7 @@ struct CodeEditor: NSViewRepresentable {
         tv.syntax = highlights ? "typst" : markdown ? "markdown" : ""
         tv.autoPairs = !autoClose ? [:] : highlights ? ["(": ")", "[": "]", "{": "}", "\"": "\"", "$": "$", "`": "`"]
             : markdown ? ["(": ")", "[": "]", "{": "}", "\"": "\"", "`": "`"] : [:]
+        tv.wrapMarkers = !autoClose ? [] : highlights ? ["*", "_"] : markdown ? ["*", "_", "~"] : []
         tv.wrapColumn = wrapColumn
         tv.onWrapColumnChange = { UserDefaults.standard.set($0, forKey: "wrapColumn") }
         tv.configureVim(vim, completion: c.completion, onModeChange: onVimModeChange)
