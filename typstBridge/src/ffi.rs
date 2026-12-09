@@ -605,6 +605,21 @@ pub unsafe extern "C" fn tw_refactor(request: *const c_char) -> *mut c_char {
     CString::new(refactor_json(unsafe { str(request) })).unwrap_or_default().into_raw()
 }
 
+/// `formatted` with the rows `original` wrote its lists in, see `layout::keep_line_breaks`.
+///
+/// # Safety
+/// `original` and `formatted` must point to their lengths of UTF-8. Free the result with `tw_string_free`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn tw_keep_line_breaks(
+    original: *const u8,
+    original_len: usize,
+    formatted: *const u8,
+    formatted_len: usize,
+) -> *mut c_char {
+    let text = crate::layout::keep_line_breaks(&bytes(original, original_len), &bytes(formatted, formatted_len));
+    CString::new(text.replace('\0', "")).unwrap_or_default().into_raw()
+}
+
 // MARK: - Preview images
 
 pub struct TWPreviewImages(Mutex<crate::images::PreviewImages>);

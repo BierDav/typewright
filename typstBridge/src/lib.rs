@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, LazyLock};
 
 mod diagnostics;
+mod layout;
 mod markdown;
 mod parameters;
 mod refactor;
