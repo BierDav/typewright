@@ -41,14 +41,22 @@ final class ColumnSelectionTests: XCTestCase {
         event { tv.insertText("X", replacementRange: NSRange(location: NSNotFound, length: 0)) }
         XCTAssertEqual(tv.string, "aXb\ncXd\neXf")
         XCTAssertEqual(carets(tv), [NSRange(location: 2, length: 0), NSRange(location: 6, length: 0), NSRange(location: 10, length: 0)])
-        for _ in 0..<3 { event { tv.doCommand(by: #selector(NSResponder.deleteBackward(_:))) } }
-        XCTAssertEqual(tv.string, "b\nd\nf", "deleting stops at the line start")
+        for _ in 0..<2 { event { tv.doCommand(by: #selector(NSResponder.deleteBackward(_:))) } }
+        XCTAssertEqual(tv.string, "b\nd\nf")
         tv.doCommand(by: #selector(NSResponder.moveToEndOfLine(_:)))
         event { tv.insertText("!", replacementRange: NSRange(location: NSNotFound, length: 0)) }
         XCTAssertEqual(tv.string, "b!\nd!\nf!")
-        for _ in 0..<5 { window.undoManager?.undo() }
+        for _ in 0..<4 { window.undoManager?.undo() }
         XCTAssertEqual(tv.string, "ab\ncd\nef")
         XCTAssertFalse(tv.isColumnMode, "undo selects natively, which ends the columns")
+    }
+
+    func testBackspaceAtLineStartsJoinsLines() {
+        let tv = editor("a\n  b\nc\nd")
+        tv.setColumns([.init(6), .init(8)], primary: 1)
+        event { tv.doCommand(by: #selector(NSResponder.deleteBackward(_:))) }
+        XCTAssertEqual(tv.string, "a\n  bcd")
+        XCTAssertEqual(carets(tv), [NSRange(location: 5, length: 0), NSRange(location: 6, length: 0)])
     }
 
     func testCopyWithoutSelectionSelectsAndCopiesWholeRowsOnce() {
