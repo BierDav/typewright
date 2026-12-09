@@ -133,6 +133,16 @@ enum SolvengSupport {
         return Data(String(cString: result).utf8)
     }
 
+    /// typstyle puts every item of a broken list on its own line; rows the author wrote (table cells) stay.
+    private static func keepLineBreaks(_ original: String, _ formatted: String) -> String {
+        var (original, formatted) = (original, formatted)
+        let result = original.withUTF8 { old in
+            formatted.withUTF8 { new in tw_keep_line_breaks(old.baseAddress, old.count, new.baseAddress, new.count) }
+        }
+        defer { tw_string_free(result) }
+        return String(cString: result)
+    }
+
     private static func decode<T: Decodable>(_ data: Data) -> T? { try? JSONDecoder().decode(T.self, from: data) }
 
     /// Tokens of a math expression as flat UTF-16 `(start, length, kind)` triples.
@@ -186,11 +196,10 @@ enum SolvengSupport {
     }
 
     static func formattingEdits(_ document: String, context: String, preceding: [TextEdit] = []) -> [TextEdit] {
-        let source = TextEdit.apply(preceding, to: document)
+        let source = preceding.isEmpty ? document : keepLineBreaks(document, TextEdit.apply(preceding, to: document))
         let edits: [Edit] = decode(call("format", source, context: context)) ?? []
         let local = edits.map { TextEdit(range: NSRange(location: $0.start, length: $0.end - $0.start), newText: $0.text) }
-        guard !local.isEmpty else { return preceding }
-        guard !preceding.isEmpty else { return local }
+        guard source != document else { return local }
         let formatted = TextEdit.apply(local, to: source)
         guard formatted != document else { return [] }
         let difference = textDifference(old: document, new: formatted)

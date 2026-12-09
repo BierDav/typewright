@@ -94,6 +94,10 @@ void tw_string_free(char *_Nonnull string);
 /// names, count}`, edits as `{start, length, text}` in the old text, names as `[start, length]` in the new one.
 /// Free with `tw_string_free`.
 char *_Nonnull tw_refactor(const char *_Nonnull request);
+/// `formatted` (a formatter's output for `original`) with lists `original` wrote in rows of several items, like
+/// table cells, in those rows again; free with `tw_string_free`.
+char *_Nonnull tw_keep_line_breaks(const uint8_t *_Nullable original, size_t original_len,
+                                   const uint8_t *_Nullable formatted, size_t formatted_len);
 
 /// The large images of one HTML preview's recent outputs, for HTML from an external compiler; thread safe.
 typedef struct TWPreviewImages TWPreviewImages;
