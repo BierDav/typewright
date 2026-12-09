@@ -282,10 +282,8 @@ extension TypstTextView {
             #selector(moveToEndOfParagraphAndModifySelection(_:)): #selector(moveToRightEndOfLine(_:)),
             #selector(moveParagraphForwardAndModifySelection(_:)): #selector(moveToRightEndOfLine(_:)),
         ]
-        // Deleting stops at the line's edges, so the lines stay apart.
+        // Deleting stops at the line's edges, so the lines stay apart; backspace joins them like a lone caret's.
         let deletions: [Selector: (Int) -> Int] = [
-            #selector(deleteBackward(_:)): { max(left($0), lines($0).location) },
-            #selector(deleteBackwardByDecomposingPreviousCharacter(_:)): { max(left($0), lines($0).location) },
             #selector(deleteForward(_:)): { min(right($0), lineEnd($0)) },
             #selector(deleteWordBackward(_:)): { max(word($0, forward: false), lines($0).location) },
             #selector(deleteWordForward(_:)): { min(word($0, forward: true), lineEnd($0)) },
@@ -308,6 +306,26 @@ extension TypstTextView {
         }
         if let base = extending[selector], let move = moves[base] {
             setColumns(columnCarets.map { ColumnCaret(anchor: $0.anchor, head: move($0.head)) }, primary: primaryColumn)
+            return true
+        }
+        if selector == #selector(deleteBackward(_:)) || selector == #selector(deleteBackwardByDecomposingPreviousCharacter(_:)) {
+            let pairs = autoPairs.map { String($0.key) + String($0.value) }.joined()
+            var floor = 0
+            replaceInColumns(columnCarets.map { c in
+                var range = c.range
+                if range.length == 0 {
+                    if let change = TypewrightCore.backspace(text: s as String, caret: Int32(c.head), pairs: pairs) {
+                        range = NSRange(location: Int(change.from), length: Int(change.to - change.from))
+                    } else {
+                        range = NSRange(location: left(c.head), length: c.head - left(c.head))
+                    }
+                }
+                // A pair or blank line the caret before took along isn't deleted twice.
+                let start = max(range.location, floor)
+                range = NSRange(location: start, length: max(NSMaxRange(range) - start, 0))
+                floor = NSMaxRange(range)
+                return (range, "")
+            }, action: "Delete")
             return true
         }
         if let target = deletions[selector] {
