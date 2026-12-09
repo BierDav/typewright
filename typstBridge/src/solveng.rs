@@ -136,7 +136,7 @@ mod tests {
     #[test]
     fn main_worksheet_supports_names_before_a_successful_compile() {
         let doc = r##"#import "@solveng/solveng:1.0.0": *
-#worksheet(evaluate: true)[
+#math(evaluate: true)[
   $ "pytagoras"(a, b, c) := a^2 + b^2 = c^2 $
   $ "circle"(x, r) := "pytagoras"(x,b,r) -> solve(b) $
   $ x´ := 3 $
@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn value_supports_editor_features_in_math() {
         for expression in [r#"$U_2 / 2 = mV$"#] {
-            let doc = format!("#import units: V, mV\n#show: worksheet\n$U_2 := 5 #V$\nVoltage: #value({expression}).");
+            let doc = format!("#import units: V, mV\n#show: math\n$U_2 := 5 #V$\nVoltage: #value({expression}).");
             let context = serde_json::json!({"path": "main.typ", "main": true}).to_string();
             let at = doc[..doc.rfind("U_2").unwrap()].encode_utf16().count() as u32;
             let json = |op, offset| serde_json::from_str::<Value>(&call(op, &doc, &context, offset)).unwrap();
@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn unit_shortcuts_complete_with_hashes_and_conceal_them() {
-        let doc = "#import units: s\n#show: worksheet\n$x := 1 #s$";
+        let doc = "#import units: s\n#show: math\n$x := 1 #s$";
         let at = doc.rfind("#s").unwrap() as u32;
         let complete: Value = serde_json::from_str(&call("complete", doc, "", at + 2)).unwrap();
         let item = complete["items"].as_array().unwrap().iter().find(|item| item["label"] == "s").unwrap();
@@ -226,13 +226,13 @@ mod tests {
     }
 
     #[test]
-    fn bundles_solveng_one() {
-        assert_eq!(call("version", "", "", 0), "\"1.0.0\"");
+    fn reports_the_bundled_solveng_version() {
+        assert_eq!(call("version", "", "", 0), format!("\"{}\"", solveng_ide::VERSION));
     }
 
     #[test]
     fn documents_glued_names() {
-        let doc = "#show: worksheet\n$ Sigma\"\"r := 1 + x + y^2 $\n$ Σ\"\"r -> $";
+        let doc = "#show: math\n$ Sigma\"\"r := 1 + x + y^2 $\n$ Σ\"\"r -> $";
         let at = doc[..doc.rfind('Σ').unwrap()].encode_utf16().count() as u32;
         let hover: Value = serde_json::from_str(&call("hover", doc, "", at)).unwrap();
         assert_eq!(hover["start"], at);
@@ -248,7 +248,7 @@ mod tests {
 
     #[test]
     fn documents_transitive_dependencies_without_parameters_or_units() {
-        let doc = "#import units: A\n#show: worksheet\n$a := 2 #A$\n$b := a + 3 #A$\n$f(x: #A) := b + x$\n$f(1 #A) =$";
+        let doc = "#import units: A\n#show: math\n$a := 2 #A$\n$b := a + 3 #A$\n$f(x: #A) := b + x$\n$f(1 #A) =$";
         let at = doc.rfind("f(").unwrap() as u32;
         let hover: Value = serde_json::from_str(&call("hover", doc, "", at)).unwrap();
         let markdown = hover["markdown"].as_str().unwrap();
@@ -259,8 +259,8 @@ mod tests {
     #[test]
     fn documents_equation_and_call_dependencies() {
         for doc in [
-            "#show: worksheet\n$a := 2$\n$b := a + a$\n$f(x) := b + x$\n$f(1) =$",
-            "#worksheet($a := 2$, $b := a + a$, $f(x) := b + x$, $f(1) =$)",
+            "#show: math\n$a := 2$\n$b := a + a$\n$f(x) := b + x$\n$f(1) =$",
+            "#mathscope($a := 2$, $b := a + a$, $f(x) := b + x$, $f(1) =$)",
         ] {
             let at = doc.rfind("f(").unwrap() as u32;
             let hover: Value = serde_json::from_str(&call("hover", doc, "", at)).unwrap();
@@ -271,7 +271,7 @@ mod tests {
 
     #[test]
     fn dependencies_follow_the_visible_definition() {
-        let doc = "#show: worksheet\n$x := 1$\n$y := 2$\n$a := x$\n$a =$\n$a := y$";
+        let doc = "#show: math\n$x := 1$\n$y := 2$\n$a := x$\n$a =$\n$a := y$";
         let at = doc.find("a =").unwrap() as u32;
         let hover: Value = serde_json::from_str(&call("hover", doc, "", at)).unwrap();
         let markdown = hover["markdown"].as_str().unwrap();
@@ -280,7 +280,7 @@ mod tests {
 
     #[test]
     fn documents_dependencies_from_included_files() {
-        let main = "#show: worksheet\n$a := 2$\n#include \"part.typ\"\n$b =$";
+        let main = "#show: math\n$a := 2$\n#include \"part.typ\"\n$b =$";
         let element = |path: &str, source: &str, text: &str| {
             let start = source.find(text).unwrap();
             serde_json::json!({"path": path, "start": start, "end": start + text.len(), "text": text,
@@ -305,7 +305,7 @@ mod tests {
     fn reads_the_editor_context() {
         // A chapter included inside the main file's worksheet sees its definitions.
         let context = serde_json::json!({
-            "files": [{"path": "main.typ", "text": "#show: worksheet\n$U := 5$\n#include \"ch.typ\""}],
+            "files": [{"path": "main.typ", "text": "#show: math\n$U := 5$\n#include \"ch.typ\""}],
             "report": "", "path": "ch.typ", "main": false, "mainPath": "main.typ",
         })
         .to_string();
@@ -323,7 +323,7 @@ mod tests {
     #[test]
     fn keeps_blocks_apart() {
         let context = serde_json::json!({"files": [], "report": "", "path": "main.typ", "main": true}).to_string();
-        let doc = "#worksheet[$x := 1$ $y := x$]\n#worksheet[$x := 2$ $z := x$]";
+        let doc = "#mathscope[$x := 1$ $y := x$]\n#mathscope[$x := 2$ $z := x$]";
         let usages: Value = serde_json::from_str(&call("usages", doc, &context, doc.find("x := 1").unwrap() as u32)).unwrap();
         let starts: Vec<u64> = usages.as_array().unwrap().iter().map(|u| u["start"].as_u64().unwrap()).collect();
         assert_eq!(starts, vec![doc.find("x := 1").unwrap() as u64, doc.find("= x$").unwrap() as u64 + 2]);
@@ -331,7 +331,7 @@ mod tests {
 
     #[test]
     fn renames_through_the_op() {
-        let doc = "#show: worksheet\n$R_\"load\" := 1$\n$q := R_\"load\"$";
+        let doc = "#show: math\n$R_\"load\" := 1$\n$q := R_\"load\"$";
         let at = doc.rfind("R_\"load\"").unwrap() as u32;
         let target: Value = serde_json::from_str(&call("renameTarget", doc, "", at)).unwrap();
         assert_eq!(target["name"], "R_\"load\"");
@@ -346,7 +346,7 @@ mod tests {
         let doc = "$Delta_R := 5%$\n$R_max := R + R Delta_R$";
         let context = |file_report: &str| {
             serde_json::json!({
-                "files": [{"path": "main.typ", "text": "#show: worksheet"}],
+                "files": [{"path": "main.typ", "text": "#show: math"}],
                 "report": r#"{"blocks": 1, "elements": [{"path": "main.typ", "kind": "math", "active": true, "integration": "math"}]}"#,
                 "path": "other.typ", "main": false, "mainPath": "main.typ", "fileReport": file_report,
             })

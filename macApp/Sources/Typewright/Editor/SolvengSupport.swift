@@ -8,6 +8,12 @@ enum SolvengSupport {
     /// Language tag of solveng code.
     static let tag = "solveng"
 
+    /// Whether a file may calculate with solveng on its own: code blocks, `math` settings and scopes, graphs or compiled functions.
+    static func mayCalculate(_ text: String) -> Bool {
+        text.contains(tag) || text.contains("show: math") || text.contains("#math(") || text.contains("#math[")
+            || text.contains("mathscope") || text.contains("#graph") || text.contains("#compile(")
+    }
+
     /// The bundled `solveng-ide` version.
     static let version: String = decode(call("version", "")) ?? ""
 

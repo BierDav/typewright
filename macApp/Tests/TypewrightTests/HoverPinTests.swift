@@ -45,7 +45,7 @@ final class HoverPinTests: XCTestCase {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
         let tv = TypstTextView(frame: window.contentView!.bounds)
         window.contentView!.addSubview(tv)
-        let document = "#import constants: e\n#show: worksheet\n$1#e^10$"
+        let document = "#import constants: e\n#show: math\n$1#e^10$"
         tv.string = document
         let at = (document as NSString).range(of: "e^").location
         let hover = HoverController(textView: tv)
@@ -68,7 +68,7 @@ final class HoverPinTests: XCTestCase {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
         let tv = TypstTextView(frame: window.contentView!.bounds)
         window.contentView!.addSubview(tv)
-        let document = "#import constants: e, pi\n#show: worksheet\n$1#e - 10 + pi + #e$"
+        let document = "#import constants: e, pi\n#show: math\n$1#e - 10 + pi + #e$"
         tv.string = document
         let hover = HoverController(textView: tv)
         hover.provider = { offset in
@@ -100,7 +100,7 @@ final class HoverPinTests: XCTestCase {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
         let tv = TypstTextView(frame: window.contentView!.bounds)
         window.contentView!.addSubview(tv)
-        let document = "#import constants: e\n#show: worksheet\n$1#e - 10$"
+        let document = "#import constants: e\n#show: math\n$1#e - 10$"
         tv.string = document
         let hover = HoverController(textView: tv)
         hover.provider = { offset in

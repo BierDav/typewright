@@ -6,7 +6,7 @@ import XCTest
 final class SolvengContextTests: XCTestCase {
     func testIdenticalEquationBeforeWorksheetKeepsOrdinaryMathHighlighting() throws {
         let equation = "$y := x$"
-        let document = "#import \"@solveng/solveng:1.0.0\": *\n\n\(equation)\n\n#show: worksheet\n\(equation)"
+        let document = "#import \"@solveng/solveng:1.0.0\": *\n\n\(equation)\n\n#show: math\n\(equation)"
         let source = document as NSString
         let first = source.range(of: equation)
         let last = source.range(of: equation, options: .backwards)
@@ -29,25 +29,25 @@ final class SolvengContextTests: XCTestCase {
     }
 
     func testFormattingComposesWithTypstyleEdits() {
-        let source = "😀\n#show: worksheet\n$x:=f( a :V,b )=1 .. 10$"
+        let source = "😀\n#show: math\n$x:=f( a :V,b )=1 .. 10$"
         let context = SolvengSupport.context(files: [], report: "", path: "main.typ", main: true)
         let preceding = [TextEdit(range: (source as NSString).range(of: "x:="), newText: "x := ")]
         let edits = SolvengSupport.formattingEdits(source, context: context, preceding: preceding)
         let result = TextEdit.apply(edits, to: source)
-        XCTAssertEqual(result, "😀\n#show: worksheet\n$x := f(a: V, b) = 1..10$")
+        XCTAssertEqual(result, "😀\n#show: math\n$x := f(a: V, b) = 1..10$")
         XCTAssertTrue(SolvengSupport.formattingEdits(result, context: context).isEmpty)
     }
 
     func testFormattingWithoutLanguageServerRepairsInlineMath() {
-        let source = "#show: worksheet\n$ x:=a /b$"
+        let source = "#show: math\n$ x:=a /b$"
         let edits = SolvengSupport.formattingEdits(source, context: "")
-        XCTAssertEqual(TextEdit.apply(edits, to: source), "#show: worksheet\n$x := a / b$")
+        XCTAssertEqual(TextEdit.apply(edits, to: source), "#show: math\n$x := a / b$")
     }
 
     func testWorksheetNamesWorkBeforeCompilation() throws {
         let document = """
         #import "@solveng/solveng:1.0.0": *
-        #worksheet(evaluate: true)[
+        #math(evaluate: true)[
           $ "pytagoras"(a, b, c) := a^2 + b^2 = c^2 $
           $ "circle"(x, r) := "pytagoras"(x,b,r) -> solve(b) $
           $ x´ := 3 $
@@ -76,7 +76,7 @@ final class SolvengContextTests: XCTestCase {
 
     func testValueEditorFeatures() throws {
         for expression in ["$U_2 / 2 = mV$"] {
-            let document = "#import units: V, mV\n#show: worksheet\n$U_2 := 5 #V$\nVoltage: #value(\(expression))."
+            let document = "#import units: V, mV\n#show: math\n$U_2 := 5 #V$\nVoltage: #value(\(expression))."
             let source = document as NSString
             let at = source.range(of: "U_2", options: .backwards).location
             let context = SolvengSupport.context(files: [], report: "", path: "main.typ", main: true)
@@ -104,9 +104,9 @@ final class SolvengContextTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let main = root.appendingPathComponent("main.typ")
         let chapter = chapters.appendingPathComponent("one.typ")
-        try "#import \"defaults.typ\": *\n#show: setup\n#show: worksheet\n#include \"chapters/one.typ\""
+        try "#import \"defaults.typ\": *\n#show: setup\n#show: math\n#include \"chapters/one.typ\""
             .write(to: main, atomically: true, encoding: .utf8)
-        try "#let setup = worksheet.with(evaluate: true)\n#worksheet($U := 5$)"
+        try "#let setup = math.with(evaluate: true)\n#mathscope($U := 5$)"
             .write(to: root.appendingPathComponent("defaults.typ"), atomically: true, encoding: .utf8)
         try "#import \"../loop.typ\"\nText $P := U$".write(to: chapter, atomically: true, encoding: .utf8)
         try "#import \"chapters/one.typ\"".write(to: root.appendingPathComponent("loop.typ"), atomically: true, encoding: .utf8)
@@ -121,8 +121,8 @@ final class SolvengContextTests: XCTestCase {
         let files = try XCTUnwrap(json["files"] as? [[String: String]])
         XCTAssertEqual(files.first?["path"], "main.typ")
         let context = files.compactMap { $0["text"] }.joined(separator: "\n")
-        XCTAssertTrue(context.contains("#show: worksheet"), "the main file")
-        XCTAssertTrue(context.contains("worksheet.with(evaluate: true)"), "its defaults")
+        XCTAssertTrue(context.contains("#show: math"), "the main file")
+        XCTAssertTrue(context.contains("math.with(evaluate: true)"), "its defaults")
         XCTAssertTrue(context.contains("#import \"chapters/one.typ\""), "the chapter's own import")
         XCTAssertFalse(context.contains("Text $P := U$"), "not the chapter itself, despite the loop")
     }
