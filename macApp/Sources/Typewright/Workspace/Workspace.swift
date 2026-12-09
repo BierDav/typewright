@@ -1694,8 +1694,13 @@ final class Workspace: EditorLanguage {
         if found.location == NSNotFound { found = lineText.range(of: spec) }
         guard found.location != NSNotFound else { return [] }
         let range = NSRange(location: line.location + found.location, length: found.length)
+        let parts = PackageLibrary.parts(of: spec)
         return PackageLibrary.shared.alternatives(to: spec).prefix(4).map { alternative in
-            QuickFix(id: "package.missing.\(alternative)", title: "Use \(alternative)", icon: "shippingbox") {
+            let other = PackageLibrary.parts(of: alternative)
+            let newer = other?.namespace == parts?.namespace && other?.name == parts?.name
+                && (other?.version ?? "").compare(parts?.version ?? "", options: .numeric) == .orderedDescending
+            let title = newer ? "Update to \(alternative)" : "Use \(alternative)"
+            return QuickFix(id: "package.missing.\(alternative)", title: title, icon: newer ? "arrow.up.circle" : "shippingbox") {
                 guard tv.string == s as String else { return }
                 tv.insertText(alternative, replacementRange: range)
             }
