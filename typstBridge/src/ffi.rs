@@ -822,7 +822,7 @@ mod solveng_tests {
         let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
         if !root.join("solveng/lib.typ").exists() { return; }
         let main = r#"#import "solveng/lib.typ": *
-#show: worksheet
+#show: math
 #import units: V, s, mV
 $U := 5 #V$
 $U + 2 #s =$
@@ -860,6 +860,8 @@ Bad: #value($q + 1$), #value($r + 2$).
         let main = r#"#show math.equation: it => if it.body == $1 V + 2 s =$.body { it + context [#metadata((kind: "error", element: it.location(), message: "incompatible units", source: "")) <solveng>] } else { it }
 #metadata((kind: "error", element: none, message: "undefined q", source: "q + 1")) <solveng>
 #let value(expr) = []
+#let math(body) = body
+#show: math
 😀 $1 V + 2 s =$ #value($q + 1$)"#;
         let report = unsafe { compile_report(main) };
         assert_eq!(report["elements"].as_array().unwrap().len(), 0);

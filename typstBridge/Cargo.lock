@@ -2345,8 +2345,8 @@ checksum = "5b3dc8af474f516a851ff4bd12db780f948b9250ad37211e4eec0bccea54e01b"
 
 [[package]]
 name = "solveng-ide"
-version = "1.0.0"
-source = "git+https://github.com/BierDav/solveng?branch=main#24eafa431e4ae36e4e54776e57a6c4f9328e7e3f"
+version = "3.2.0"
+source = "git+https://github.com/BierDav/solveng?branch=main#b445194bc2ed9542439912a9d9573eda91751733"
 dependencies = [
  "regex",
  "serde",
@@ -2357,8 +2357,8 @@ dependencies = [
 
 [[package]]
 name = "solveng-names"
-version = "1.0.0"
-source = "git+https://github.com/BierDav/solveng?branch=main#24eafa431e4ae36e4e54776e57a6c4f9328e7e3f"
+version = "3.2.0"
+source = "git+https://github.com/BierDav/solveng?branch=main#b445194bc2ed9542439912a9d9573eda91751733"
 dependencies = [
  "unicode-general-category",
  "unicode-normalization",

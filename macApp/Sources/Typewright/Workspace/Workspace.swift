@@ -1377,7 +1377,7 @@ final class Workspace: EditorLanguage {
     private(set) var solvengRevision = 0
 
     /// The files around the shown one, for solveng: the previewed main file and what it and the shown file import
-    /// or include, so a `worksheet`, `integration`, units and definitions set up elsewhere count here too.
+    /// or include, so `math` settings, `integration`, units and definitions set up elsewhere count here too.
     func solvengContext() -> String {
         guard selectedKind == .typst, let file = selectedFile else { return "" }
         func references(_ text: String) -> [String] {
@@ -1731,7 +1731,7 @@ final class Workspace: EditorLanguage {
     private func quotingFixes(for diagnostic: Diagnostic) -> [QuickFix] {
         let prefix = "unknown variable: "
         guard diagnostic.message.hasPrefix(prefix), let file = selectedFile, diagnostic.path == relativePath(of: file),
-              text.contains(SolvengSupport.tag) || text.contains("worksheet") || text.contains("graph"),
+              SolvengSupport.mayCalculate(text),
               let tv = find.textView else { return [] }
         let name = String(diagnostic.message.dropFirst(prefix.count))
         let s = text as NSString

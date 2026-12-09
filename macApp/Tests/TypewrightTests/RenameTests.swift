@@ -99,7 +99,7 @@ final class RenameTests: XCTestCase {
     }
 
     func testSolvengPreviewFormatsEverySpellingAndCancelRestoresThem() async {
-        let original = "#show: worksheet\n$\"Delta2tau\" := 3$\n#graph($\"Delta2tau\" x$)"
+        let original = "#show: math\n$\"Delta2tau\" := 3$\n#graph($\"Delta2tau\" x$)"
         let (tv, c, language) = setUp(original)
         language.source = { [weak tv] in tv?.string ?? "" }
         var published: [String] = []
@@ -108,7 +108,7 @@ final class RenameTests: XCTestCase {
         c.startRename()
         await settle()
         tv.insertText("2x", replacementRange: tv.selectedRange())
-        let expected = "#show: worksheet\n$2\"\"x := 3$\n#graph($2\"\"x x$)"
+        let expected = "#show: math\n$2\"\"x := 3$\n#graph($2\"\"x x$)"
         XCTAssertEqual(tv.string, expected)
         XCTAssertEqual(published, [expected], "publish the fully formatted preview once")
         tv.insertText("y", replacementRange: tv.selectedRange())
@@ -119,21 +119,21 @@ final class RenameTests: XCTestCase {
     }
 
     func testSolvengPreviewSupportsUndoRedoAndCommit() async {
-        let original = "#show: worksheet\n$\"foo\" := 3$\n#graph($\"foo\" x$)"
+        let original = "#show: math\n$\"foo\" := 3$\n#graph($\"foo\" x$)"
         let (tv, c, language) = setUp(original)
         language.source = { [weak tv] in tv?.string ?? "" }
         tv.setSelectedRange(NSRange(location: (original as NSString).range(of: "foo\" x").location, length: 0))
         c.startRename()
         await settle()
         tv.insertText("2x", replacementRange: tv.selectedRange())
-        let expected = "#show: worksheet\n$2\"\"x := 3$\n#graph($2\"\"x x$)"
+        let expected = "#show: math\n$2\"\"x := 3$\n#graph($2\"\"x x$)"
         XCTAssertEqual(tv.string, expected)
         XCTAssertTrue(c.undoRename())
         XCTAssertEqual(tv.string, original)
         XCTAssertTrue(c.redoRename())
         XCTAssertEqual(tv.string, expected)
         tv.insertText("y", replacementRange: tv.selectedRange())
-        let continued = "#show: worksheet\n$2\"\"\"xy\" := 3$\n#graph($2\"\"\"xy\" x$)"
+        let continued = "#show: math\n$2\"\"\"xy\" := 3$\n#graph($2\"\"\"xy\" x$)"
         XCTAssertEqual(tv.string, continued)
         c.commitRename()
         await settle()
@@ -141,7 +141,7 @@ final class RenameTests: XCTestCase {
     }
 
     func testInvalidSolvengRenameFailsWithoutChangingTheDocument() async {
-        let original = "#show: worksheet\n$\"foo\" := 3$\n#graph($\"foo\" x$)"
+        let original = "#show: math\n$\"foo\" := 3$\n#graph($\"foo\" x$)"
         for invalid in ["^", "a+b", "2 bad-name", "a\\b"] {
             let (tv, c, language) = setUp(original)
             language.source = { [weak tv] in tv?.string ?? "" }
@@ -178,32 +178,32 @@ final class RenameTests: XCTestCase {
     private let header = "#import \"@preview/solveng:1.0.0\": *\n"
 
     func testRenamingAnImportedNameAtAUseAliasesItRightAway() async {
-        let result = await renameImported(header + "#import constants: pi\n#show: worksheet\n$x := 2 pi$", at: "pi$", to: "tau")
-        let expected = header + "#import constants: pi as tau\n#show: worksheet\n$x := 2 tau$"
+        let result = await renameImported(header + "#import constants: pi\n#show: math\n$x := 2 pi$", at: "pi$", to: "tau")
+        let expected = header + "#import constants: pi as tau\n#show: math\n$x := 2 tau$"
         XCTAssertEqual(result.live, expected)
         XCTAssertEqual(result.done, expected)
     }
 
     func testRenamingAtTheImportWritesTheAliasWhenDone() async {
-        let result = await renameImported(header + "#import constants: pi\n#show: worksheet\n$x := 2 pi$", at: "pi\n", to: "tau")
-        XCTAssertEqual(result.live, header + "#import constants: tau\n#show: worksheet\n$x := 2 tau$")
-        XCTAssertEqual(result.done, header + "#import constants: pi as tau\n#show: worksheet\n$x := 2 tau$")
+        let result = await renameImported(header + "#import constants: pi\n#show: math\n$x := 2 pi$", at: "pi\n", to: "tau")
+        XCTAssertEqual(result.live, header + "#import constants: tau\n#show: math\n$x := 2 tau$")
+        XCTAssertEqual(result.done, header + "#import constants: pi as tau\n#show: math\n$x := 2 tau$")
     }
 
     func testRenamingBackToTheModuleNameDropsTheAlias() async {
-        let original = header + "#import constants: pi as tau\n#show: worksheet\n$x := 2 tau$"
+        let original = header + "#import constants: pi as tau\n#show: math\n$x := 2 tau$"
         let fromUse = await renameImported(original, at: "tau$", to: "pi")
-        let expected = header + "#import constants: pi\n#show: worksheet\n$x := 2 pi$"
+        let expected = header + "#import constants: pi\n#show: math\n$x := 2 pi$"
         XCTAssertEqual(fromUse.live, expected, "a use drops the alias right away")
         XCTAssertEqual(fromUse.done, expected)
         let atImport = await renameImported(original, at: "tau\n", to: "pi")
-        XCTAssertEqual(atImport.live, header + "#import constants: pi as pi\n#show: worksheet\n$x := 2 pi$")
+        XCTAssertEqual(atImport.live, header + "#import constants: pi as pi\n#show: math\n$x := 2 pi$")
         XCTAssertEqual(atImport.done, expected, "the import drops it once done")
     }
 
     func testRenamingAWildcardImportedNameAddsAnAliasImport() async {
-        let original = header + "#import constants: *\n#show: worksheet\n$x := 2 pi + pi$"
-        let expected = header + "#import constants: *\n#import constants: pi as tau\n#show: worksheet\n$x := 2 tau + tau$"
+        let original = header + "#import constants: *\n#show: math\n$x := 2 pi + pi$"
+        let expected = header + "#import constants: *\n#import constants: pi as tau\n#show: math\n$x := 2 tau + tau$"
         let result = await renameImported(original, at: "pi", to: "tau")
         XCTAssertEqual(result.live, expected)
         XCTAssertEqual(result.done, expected)

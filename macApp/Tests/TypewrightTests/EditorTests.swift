@@ -459,7 +459,7 @@ final class EditorTests: XCTestCase {
             storage.attribute(.foregroundColor, at: (storage.string as NSString).range(of: needle).location, effectiveRange: nil) as? NSColor
         }
         // By default math in a worksheet is coloured like solveng code.
-        let math = NSTextStorage(string: "#import units: mA\n#show: worksheet\n$I := 30 mA$\n")
+        let math = NSTextStorage(string: "#import units: mA\n#show: math\n$I := 30 mA$\n")
         Highlighter.apply(to: math, font: font)
         XCTAssertEqual(color(math, "30"), Highlighter.numberColor)
         XCTAssertEqual(color(math, "mA$"), Highlighter.unitColor)
@@ -468,7 +468,7 @@ final class EditorTests: XCTestCase {
 
     @MainActor func testDeferredHighlightingKeepsColoursUntilReplacementIsReady() async throws {
         let view = TypstTextView(frame: .zero)
-        view.string = "#show: worksheet\n$I := 30$"
+        view.string = "#show: math\n$I := 30$"
         let storage = try XCTUnwrap(view.textStorage)
         let coordinator = CodeEditor.Coordinator()
         coordinator.textView = view
@@ -496,7 +496,7 @@ final class EditorTests: XCTestCase {
 
     @MainActor func testPreservedSolvengStylesFollowEdits() {
         let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
-        let storage = NSTextStorage(string: "#show: worksheet\n$I := 30$\n#let old = 1")
+        let storage = NSTextStorage(string: "#show: math\n$I := 30$\n#let old = 1")
         Highlighter.apply(to: storage, font: font)
         storage.replaceCharacters(in: NSRange(location: 0, length: 0), with: "😀\n")
         let old = (storage.string as NSString).range(of: "#let old = 1")
@@ -512,7 +512,7 @@ final class EditorTests: XCTestCase {
 
     func testArithmeticOperatorsUseTextColor() {
         let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
-        for prefix in ["", "#show: worksheet\n"] {
+        for prefix in ["", "#show: math\n"] {
             let storage = NSTextStorage(string: prefix + "$-$ $a + b - c * d / e$")
             Highlighter.apply(to: storage, font: font)
             let source = storage.string as NSString
@@ -527,7 +527,7 @@ final class EditorTests: XCTestCase {
         let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
         for body in ["$f(x) := sin(x) + cos(x)$ $y := f(tri(1)) + rect(2)$"] {
             // solveng's own operations are Typst names in math only where imported
-            let storage = NSTextStorage(string: "#import operations: tri, rect\n#show: worksheet\n" + body)
+            let storage = NSTextStorage(string: "#import operations: tri, rect\n#show: math\n" + body)
             Highlighter.apply(to: storage, font: font)
             let source = storage.string as NSString
             for (needle, color) in [("f(x) :=", Highlighter.functionColor), ("f(tri", NSColor.textColor),
@@ -539,7 +539,7 @@ final class EditorTests: XCTestCase {
     }
 
     func testNestedCallParenthesesUseTextColor() {
-        let source = "#show: worksheet\n$a(x) := x$\n$m_2(x) := a(sin(x)) ->$"
+        let source = "#show: math\n$a(x) := x$\n$m_2(x) := a(sin(x)) ->$"
         let storage = NSTextStorage(string: source)
         Highlighter.apply(to: storage, font: .monospacedSystemFont(ofSize: 13, weight: .regular))
         let call = (source as NSString).range(of: "a(sin(x))")
@@ -549,19 +549,19 @@ final class EditorTests: XCTestCase {
     }
 
     func testShorthandCompletionImportsAlong() throws {
-        let source = "#import \"@preview/solveng:1.0.0\": *\n#show: worksheet\n$x := 1 $"
+        let source = "#import \"@preview/solveng:1.0.0\": *\n#show: math\n$x := 1 $"
         let offset = (source as NSString).length - 1
         let completion = try XCTUnwrap(SolvengSupport.complete(source, context: "", offset: offset))
         let item = try XCTUnwrap(completion.items.first { $0.label == "mA" })
         XCTAssertEqual(item.insert, "mA")
         let edits = (item.edits ?? []).map(\.textEdit)
-        XCTAssertEqual(TextEdit.apply(edits, to: source), "#import \"@preview/solveng:1.0.0\": *\n#import units: mA\n#show: worksheet\n$x := 1 $")
+        XCTAssertEqual(TextEdit.apply(edits, to: source), "#import \"@preview/solveng:1.0.0\": *\n#import units: mA\n#show: math\n$x := 1 $")
         // single letters complete as shortcuts
         XCTAssertEqual(completion.items.first { $0.label == "s" }?.insert, "#s")
     }
 
     func testExplicitUnitBindingHashAndCompletion() throws {
-        let source = "#let s = base-unit(\"time\")\n#show: worksheet\n$x := 34#s$"
+        let source = "#let s = base-unit(\"time\")\n#show: math\n$x := 34#s$"
         let storage = NSTextStorage(string: source)
         let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
         Highlighter.apply(to: storage, font: font)
@@ -582,7 +582,7 @@ final class EditorTests: XCTestCase {
     func testSolvengResultsAreBold() {
         let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
         // The = and -> that show a result stand out as in Mathcad; = in a definition or a step doesn't.
-        let storage = NSTextStorage(string: "#import units: h, A, mA\n#import modifiers: solve\n#show: worksheet\n$t := Q_0/I = 1 #h$ $V := 2 #A = 2000 mA$ $x^2 = 4 -> solve(x)$\n")
+        let storage = NSTextStorage(string: "#import units: h, A, mA\n#import modifiers: solve\n#show: math\n$t := Q_0/I = 1 #h$ $V := 2 #A = 2000 mA$ $x^2 = 4 -> solve(x)$\n")
         Highlighter.apply(to: storage, font: font)
         let s = storage.string as NSString
         func isBold(_ needle: String, from: String) -> Bool {
@@ -604,7 +604,7 @@ final class EditorTests: XCTestCase {
         let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
         // The text says math is calculated, the compiler saw it with integration "none" in this file.
         let report = #"{"blocks":1,"elements":[{"path":"main.typ","start":17,"end":28,"text":"$I := 30 mA$","kind":"math","active":false,"integration":"none"}],"defined":[],"units":[]}"#
-        let storage = NSTextStorage(string: "#show: worksheet\n$I := 30 mA$\n")
+        let storage = NSTextStorage(string: "#show: math\n$I := 30 mA$\n")
         Highlighter.apply(to: storage, font: font,
                           solvengContext: SolvengSupport.context(files: [], report: report, path: "main.typ", main: true))
         let s = storage.string as NSString
@@ -616,7 +616,7 @@ final class EditorTests: XCTestCase {
         let font = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
         // A chapter of a main file whose worksheet calculates math.
         let chapter = NSTextStorage(string: "Plain $U := 5 V$\n")
-        Highlighter.apply(to: chapter, font: font, solvengContext: "#show: worksheet\n#include \"chapter.typ\"")
+        Highlighter.apply(to: chapter, font: font, solvengContext: "#show: math\n#include \"chapter.typ\"")
         let s = chapter.string as NSString
         XCTAssertEqual(chapter.attribute(.foregroundColor, at: s.range(of: "5").location, effectiveRange: nil) as? NSColor,
                        Highlighter.numberColor)

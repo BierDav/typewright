@@ -364,7 +364,7 @@ mod tests {
     fn keeps_and_deepens_indentation() {
         assert_eq!(enter("  a|", "typst"), "  a\n  |");
         assert_eq!(enter("#grid(|)", "typst"), "#grid(\n  |\n)");
-        assert_eq!(enter("  #worksheet()[|]", "typst"), "  #worksheet()[\n    |\n  ]");
+        assert_eq!(enter("  #mathscope()[|]", "typst"), "  #mathscope()[\n    |\n  ]");
         assert_eq!(enter("#f(|", "typst"), "#f(\n  |");
         assert_eq!(enter("a|   b", "plain"), "a\n|b");
         assert_eq!(enter("x\n  |", "typst"), "x\n\n  |");
@@ -402,8 +402,8 @@ mod tests {
 
     #[test]
     fn backspace_takes_the_indentation_and_the_line_break() {
-        let worksheet = "#worksheet(scope: \"isolated\")[\n  $F(u) := u^2$\n  |\n]";
-        assert_eq!(delete(worksheet).unwrap(), "#worksheet(scope: \"isolated\")[\n  $F(u) := u^2$|\n]");
+        let worksheet = "#mathscope(scope: \"isolated\")[\n  $F(u) := u^2$\n  |\n]";
+        assert_eq!(delete(worksheet).unwrap(), "#mathscope(scope: \"isolated\")[\n  $F(u) := u^2$|\n]");
         assert_eq!(delete("a\n      |").unwrap(), "a\n|");
         assert_eq!(delete("a(\n      |").unwrap(), "a(\n  |");
         assert_eq!(delete("a(\n  |").unwrap(), "a(|");

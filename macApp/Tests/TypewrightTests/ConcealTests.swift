@@ -6,7 +6,7 @@ import XCTest
 final class ConcealTests: XCTestCase {
     func testConstructorDisplayStaysCollapsedWhileTypingWithAStaleReport() async throws {
         let equation = "$y := op(\"tri\")(x) + 1 $"
-        let prefix = "#show: worksheet\n"
+        let prefix = "#show: math\n"
         let report: [String: Any] = ["blocks": 1, "elements": [[
             "path": "main.typ", "start": prefix.utf16.count, "end": prefix.utf16.count + equation.utf16.count,
             "text": equation, "kind": "math", "active": true, "evaluate": true,
@@ -131,7 +131,7 @@ final class ConcealTests: XCTestCase {
     }
 
     func testMinusHasNoCollapsedSourceMarker() async throws {
-        for text in ["$t-t$", "$ a - b $", "#show: worksheet\n$t-t$"] {
+        for text in ["$t-t$", "$ a - b $", "#show: math\n$t-t$"] {
             let tv = TypstTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 200))
             tv.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
             tv.string = text
@@ -164,7 +164,7 @@ final class ConcealTests: XCTestCase {
     func testBindingHashCollapsesIntoItsName() async throws {
         let tv = TypstTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 200))
         tv.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
-        tv.string = "#import units: cm\n#let inch = unit($2.54 #cm$)\n#show: worksheet\n$1#inch =$"
+        tv.string = "#import units: cm\n#let inch = unit($2.54 #cm$)\n#show: math\n$1#inch =$"
         tv.setSelectedRange(NSRange(location: 0, length: 0))
         tv.concealsMath = true
         await tv.concealAnalysis.task?.value
@@ -277,7 +277,7 @@ final class ConcealTests: XCTestCase {
         for constructor in ["op(\"tri\")", "op(\"rect\")"] {
             let tv = TypstTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 200))
             tv.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
-            tv.string = "#show: worksheet\n$y := 1" + constructor + "$"
+            tv.string = "#show: math\n$y := 1" + constructor + "$"
             tv.setSelectedRange(NSRange(location: 0, length: 0))
             tv.concealsMath = true
             await tv.concealAnalysis.task?.value
@@ -655,7 +655,7 @@ final class ConcealTests: XCTestCase {
         for (step, delta) in (-40...80).flatMap({ step in [-0.4, -0.2, 0, 0.2, 0.4].map { (step, $0) } }) {
             let tv = TypstTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 200))
             tv.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
-            tv.string = "#worksheet(\n  $ \"pytagoras\"(a, b) $\n  $ \"circle\"(x, r) $\n  $ r := 3 $\n)"
+            tv.string = "#math(\n  $ \"pytagoras\"(a, b) $\n  $ \"circle\"(x, r) $\n  $ r := 3 $\n)"
             Highlighter.apply(to: tv.textStorage!, font: tv.font!)
             tv.concealsMath = true
             await tv.concealAnalysis.task?.value

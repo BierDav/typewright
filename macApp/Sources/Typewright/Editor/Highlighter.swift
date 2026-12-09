@@ -116,7 +116,7 @@ enum Highlighter {
             return original != ":=" && original != "->"
         }
         let folds = math.filter(isFold)
-        guard includeSolveng, text.contains(SolvengSupport.tag) || !context.isEmpty || text.contains("worksheet") else { return folds }
+        guard includeSolveng, SolvengSupport.mayCalculate(text) || !context.isEmpty else { return folds }
         let code = SolvengSupport.conceals(text, context: context)
         let solveng = stride(from: 0, to: code.count - 4, by: 5).map { i in
             let v = { code[i + $0] }
@@ -232,8 +232,7 @@ enum Highlighter {
             if run.tag == .raw, depth < InjectedLanguages.maxDepth { injectRaw(in: storage, run: r, font: font, depth: depth) }
         }
         // solveng colours what it calculates: its code blocks, math as `integration` says, and its calls' strings.
-        guard includeSolveng, !code, text.contains(SolvengSupport.tag) || !solvengContext.isEmpty || text.contains("worksheet")
-                || text.contains("#graph") || text.contains("#lambdify") else { return }
+        guard includeSolveng, !code, SolvengSupport.mayCalculate(text) || !solvengContext.isEmpty else { return }
         guard let solveng = SolvengSupport.highlight(text, context: solvengContext) else { return }
         apply(solveng, to: storage, range: range, font: font)
     }

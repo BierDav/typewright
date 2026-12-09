@@ -501,7 +501,7 @@ pub fn notebook(cells: &[String], package: &str) -> String {
     }
     out += &format!(
         "#set page(width: auto, height: auto, margin: (x: 1pt, y: 3pt), fill: none)\n#set text(size: 13pt)\n\
-         #show math.equation.where(block: true): set align(left)\n#set par(spacing: 0.9em)\n#show: worksheet\n"
+         #show std.math.equation.where(block: true): set align(left)\n#set par(spacing: 0.9em)\n#show: math\n"
     );
     out + &body
 }

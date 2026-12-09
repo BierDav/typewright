@@ -112,9 +112,9 @@ final class HoverDocsTests: XCTestCase {
 
     /// Hover and completion docs of solveng's functions come from the package, in tinymist's shape.
     func testSolvengFunctionsReadLikeTinymist() throws {
-        let f = try XCTUnwrap(SolvengSupport.function("worksheet"))
+        let f = try XCTUnwrap(SolvengSupport.function("math"))
         let docs = try XCTUnwrap(FunctionDocs(markdown: FunctionDocs.markdown(for: f)))
-        XCTAssertEqual(docs.name, "worksheet")
+        XCTAssertEqual(docs.name, "math")
         XCTAssertEqual(docs.summary, f.doc)
         XCTAssertEqual(docs.parameters.count, f.positional.count + f.named.count)
         XCTAssertEqual(docs.parameters.first?.name, "..body")
