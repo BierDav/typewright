@@ -18,6 +18,9 @@ jobs:
       - name: Test Rust core
         run: cargo test --manifest-path sharedCore/Cargo.toml --target-dir .build/cargo
       - name: Build and test
+        # xcodebuild hands TEST_RUNNER_ variables to the tests without the prefix.
+        env:
+          TEST_RUNNER_CI: "true"
         run: |
           xcodebuild -project macApp/Typewright.xcodeproj -scheme Typewright \
             -derivedDataPath .build CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual test
