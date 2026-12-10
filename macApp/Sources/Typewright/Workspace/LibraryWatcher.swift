@@ -18,9 +18,9 @@ final class LibraryWatcher {
             guard let from = note.userInfo?["from"] as? URL, let to = note.userInfo?["to"] as? URL else { return }
             MainActor.assumeIsolated { self?.knownMoves.append(FileMove(from: from, to: to)) }
         }
+        let root = CommitTiming.realPath(SpaceList.repository)
         library = FolderWatcher(SpaceList.repository, onPaths: { [weak self] paths in
-            let root = SpaceList.repository.resolvingSymlinksInPath().path
-            guard paths.contains(where: { CommitTiming.counts(URL(fileURLWithPath: $0).resolvingSymlinksInPath().path, root: root) }) else { return }
+            guard paths.contains(where: { CommitTiming.counts($0, root: root) }) else { return }
             self?.refresh()
         })
         refresh()

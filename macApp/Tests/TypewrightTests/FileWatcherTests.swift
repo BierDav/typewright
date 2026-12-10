@@ -35,20 +35,6 @@ final class FileWatcherTests: XCTestCase {
         XCTAssertTrue(condition(), file: file, line: line)
     }
 
-    /// Skips a test that needs live FSEvents where none arrive, as on GitHub's macOS runners.
-    private func requireLiveEvents() async throws {
-        let folder = fm.temporaryDirectory.appendingPathComponent("Probe \(UUID().uuidString)")
-        try fm.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? fm.removeItem(at: folder) }
-        var arrived = false
-        let watcher = FolderWatcher(folder) { arrived = true }
-        try "probe".write(to: folder.appendingPathComponent("probe.txt"), atomically: true, encoding: .utf8)
-        let deadline = Date().addingTimeInterval(3)
-        while !arrived, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
-        withExtendedLifetime(watcher) {}
-        try XCTSkipUnless(arrived, "FSEvents delivers no live events here")
-    }
-
     func testExternalFolderRenamePreservesUnsavedTextPreviewAndSelection() async throws {
         let ws = try XCTUnwrap(workspace)
         let from = root.appendingPathComponent("chapters"), to = root.appendingPathComponent("sections")
@@ -74,7 +60,6 @@ final class FileWatcherTests: XCTestCase {
     }
 
     func testLiveEventsFollowRenamesNewFilesAndEdits() async throws {
-        try await requireLiveEvents()
         let ws = try XCTUnwrap(workspace)
         let file = root.appendingPathComponent("main.typ"), renamed = root.appendingPathComponent("renamed.typ")
         ws.setPreview(file)
@@ -99,7 +84,6 @@ final class FileWatcherTests: XCTestCase {
     }
 
     func testExternalSpaceRenameKeepsWindowAndUnsavedText() async throws {
-        try await requireLiveEvents()
         workspace?.close()
         workspace = nil
         let old = root!

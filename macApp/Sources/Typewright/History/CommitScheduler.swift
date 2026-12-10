@@ -41,6 +41,11 @@ struct CommitTiming: Equatable {
         if relative == ".git" || relative.hasPrefix(".git/") { return false }
         return !relative.hasSuffix(".DS_Store")
     }
+
+    /// FSEvents reports real paths (`/private/tmp/…`), which `resolvingSymlinksInPath` would turn back into `/tmp/…`.
+    static func realPath(_ url: URL) -> String {
+        realpath(url.path, nil).map { path in defer { free(path) }; return String(cString: path) } ?? url.path
+    }
 }
 
 /// Commits the repository after edits settle: saves inside the app and changes from other apps alike.
@@ -68,8 +73,7 @@ final class CommitScheduler {
         let repo = repository()
         guard watcher == nil, repo.isOpen else { return }
         SpaceFolders.prepareRepository(repo.root)
-        // FSEvents reports real paths (`/private/tmp/…`), which `resolvingSymlinksInPath` would turn back into `/tmp/…`.
-        let root = realpath(repo.root.path, nil).map { path in defer { free(path) }; return String(cString: path) } ?? repo.root.path
+        let root = CommitTiming.realPath(repo.root)
         watcher = FolderWatcher(repo.root) { [weak self] paths in
             guard paths.contains(where: { CommitTiming.counts($0, root: root) }) else { return }
             self?.noteChange()
