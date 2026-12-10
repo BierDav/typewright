@@ -18,6 +18,8 @@ jobs:
       - name: Test Rust core
         run: cargo test --manifest-path sharedCore/Cargo.toml --target-dir .build/cargo
       - name: Build and test
+        # A hung test would otherwise hold the runner for six hours.
+        timeout-minutes: 45
         # xcodebuild hands TEST_RUNNER_ variables to the tests without the prefix.
         env:
           TEST_RUNNER_CI: "true"
