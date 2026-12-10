@@ -35,6 +35,8 @@ jobs:
         run: echo "version=$(scripts/next-version.sh '${{ inputs.channel }}' '${{ inputs.major }}')" >> "$GITHUB_OUTPUT"
 
       - name: Test
+        # A hung test would otherwise hold the runner for six hours.
+        timeout-minutes: 45
         # xcodebuild hands TEST_RUNNER_ variables to the tests without the prefix.
         env:
           TEST_RUNNER_CI: "true"
