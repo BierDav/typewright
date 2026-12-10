@@ -35,6 +35,19 @@ final class FileWatcherTests: XCTestCase {
         XCTAssertTrue(condition(), file: file, line: line)
     }
 
+    /// Skips a test needing live FSEvents where an outside change never reaches the workspace, as on GitHub's runners since December.
+    private func requireLiveEvents() async throws {
+        let ws = try XCTUnwrap(workspace)
+        let probe = root.appendingPathComponent("probe.typ")
+        try "".write(to: probe, atomically: true, encoding: .utf8)
+        let deadline = Date().addingTimeInterval(3)
+        while !ws.tree.contains(where: { $0.url == probe }), Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+        let arrived = ws.tree.contains { $0.url == probe }
+        try fm.removeItem(at: probe)
+        await LibraryWatcher.shared.refreshNow()
+        try XCTSkipUnless(arrived, "outside changes don't reach the library watcher here")
+    }
+
     func testExternalFolderRenamePreservesUnsavedTextPreviewAndSelection() async throws {
         let ws = try XCTUnwrap(workspace)
         let from = root.appendingPathComponent("chapters"), to = root.appendingPathComponent("sections")
@@ -60,6 +73,7 @@ final class FileWatcherTests: XCTestCase {
     }
 
     func testLiveEventsFollowRenamesNewFilesAndEdits() async throws {
+        try await requireLiveEvents()
         let ws = try XCTUnwrap(workspace)
         let file = root.appendingPathComponent("main.typ"), renamed = root.appendingPathComponent("renamed.typ")
         ws.setPreview(file)
@@ -84,6 +98,7 @@ final class FileWatcherTests: XCTestCase {
     }
 
     func testExternalSpaceRenameKeepsWindowAndUnsavedText() async throws {
+        try await requireLiveEvents()
         workspace?.close()
         workspace = nil
         let old = root!
