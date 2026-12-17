@@ -325,7 +325,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable {
         case .settings: return "Settings…"
         case .newFile: return "New File"
         case .newWindow: return "New Window"
-        case .openSpace: return "Link Folder as Space…"
+        case .openSpace: return "Import Folder as Space…"
         case .closeSpace: return "Close Space"
         case .palette: return "Command Palette…"
         case .showSpaces: return "Show Spaces"
@@ -541,7 +541,7 @@ struct KeyLayout: Identifiable, Equatable {
             ("Settings…", keys.settings),
             ("New File", keys.newFile),
             ("New Window", keys.newWindow),
-            ("Link Folder as Space…", keys.openSpace),
+            ("Import Folder as Space…", keys.openSpace),
             ("Move File…", keys.moveFile),
             ("Close Space", keys.closeSpace),
             ("Find in Space…", keys.findInSpace),

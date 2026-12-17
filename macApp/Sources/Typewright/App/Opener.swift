@@ -412,8 +412,8 @@ final class Opener {
         return controller.state
     }
 
-    /// Asks in the command palette how a folder from outside becomes a space: copied into the library (and what
-    /// becomes of the original) or listed where it is, as an external space. `done` gets the space.
+    /// Asks in the command palette how a folder from outside becomes a space: linked where it is, or copied into the
+    /// library (and what becomes of the original). `done` gets the space.
     /// `external` is off where the folder already is one.
     func askToImport(_ source: URL, in state: WindowState? = nil, external offersExternal: Bool = true,
                      done: @escaping (URL) -> Void = { _ in }) {
@@ -426,22 +426,22 @@ final class Opener {
                 Task { if let space = await self?.importSpace(source, mode: mode) { done(space) } }
             })
         }
-        let external = PaletteItem(id: "import.external", title: "Add as External Space",
-                                   subtitle: "Stays where it is: no history", icon: "arrow.up.forward.square",
-                                   section: "Import “\(name)”", keywords: ["link", "external", "open in place"],
+        let external = PaletteItem(id: "import.external", title: "Link Folder",
+                                   subtitle: "Stays where it is, without history", icon: "arrow.up.forward.square",
+                                   section: "Import “\(name)”", keywords: ["external", "in place", "open in place"],
                                    action: .run { [weak self] in
             guard let space = self?.addExternal(source) else { return }
             done(space)
         })
         var items = [
-            importing("link", "Import and Replace With Link", "Copies it into the library; a link takes its place, the original goes to the Trash",
-                      "link", .replaceWithLink),
-            importing("keep", "Import and Keep Original", "Copies it into the library; the original stays", "doc.on.doc", .keepOriginal),
-            importing("delete", "Import and Delete Original", "Moves it into the library; the original goes to the Trash", "trash", .deleteOriginal),
+            importing("link", SpaceMigration.Choice.replaceWithLink.title,
+                      "The original goes to the Trash; a link to the copy takes its place", "link", .replaceWithLink),
+            importing("keep", SpaceMigration.Choice.keepOriginal.title, "The original stays where it is", "doc.on.doc", .keepOriginal),
+            importing("delete", SpaceMigration.Choice.deleteOriginal.title, "The original goes to the Trash", "trash", .deleteOriginal),
         ]
         // Git keeps a checkout's history already, so leaving it where it is comes first.
         if offersExternal { if git { items.insert(external, at: 0) } else { items.append(external) } }
-        promptState(state).ask(PalettePage(title: "Import “\(name)”", placeholder: "Choose how to add “\(name)”…",
+        promptState(state).ask(PalettePage(title: "Import “\(name)”", placeholder: offersExternal ? "Link or copy “\(name)”…" : "Choose how to copy “\(name)”…",
                                            kind: .list { items }))
     }
 

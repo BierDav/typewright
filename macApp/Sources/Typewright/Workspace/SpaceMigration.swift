@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Imports external spaces when requested from the command palette.
+/// Copies linked spaces into the library when requested from the command palette.
 enum SpaceMigration {
     enum Choice: String, CaseIterable, Identifiable {
         case replaceWithLink, keepOriginal, deleteOriginal, leaveAsIs
@@ -10,10 +10,10 @@ enum SpaceMigration {
 
         var title: String {
             switch self {
-            case .replaceWithLink: "Import and Replace With Link"
-            case .keepOriginal: "Import and Keep Original"
-            case .deleteOriginal: "Import and Delete Original"
-            case .leaveAsIs: "Leave As Is"
+            case .replaceWithLink: "Copy into Library and Leave a Link"
+            case .keepOriginal: "Copy into Library"
+            case .deleteOriginal: "Move into Library"
+            case .leaveAsIs: "Keep Linked"
             }
         }
 
@@ -71,7 +71,7 @@ enum SpaceMigration {
     }
 }
 
-/// Each external space can be imported or left where it is.
+/// Each linked space can be copied into the library or stay linked.
 private struct MigrationSheet: View {
     let spaces: [URL]
     let done: ([URL: SpaceMigration.Choice]?) -> Void
@@ -79,9 +79,9 @@ private struct MigrationSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Import External Spaces")
+            Text("Copy Linked Spaces into Library")
                 .font(.headline)
-            Text("Import external spaces into the library to keep a history of their changes. You can keep the original, replace it with a link, or move it to the Trash.")
+            Text("Copy linked spaces into the library to keep a history of their changes. You can keep the original, leave a link in its place, or move it to the Trash.")
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             Form {
