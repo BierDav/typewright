@@ -57,10 +57,11 @@ struct SpacesOverlay: View {
             if state.selectorMounted {
                 if state.sidebarVisible {
                     // Widens the sidebar's material into the detail column, which moves aside by as much.
+                    // A point wider to the left, over the split view's divider, which would show through the selector.
                     SidebarMaterial()
-                        .frame(width: extra)
+                        .frame(width: extra > 0 ? extra + 1 : 0)
                         .frame(maxHeight: .infinity)
-                        .offset(x: frame.maxX)
+                        .offset(x: frame.maxX - 1)
                 } else {
                     // Without a sidebar underneath, the selector brings all of its material along.
                     SidebarMaterial()
@@ -213,6 +214,7 @@ struct SpacesPane: View {
     /// Shows each row's ⌘ number while ⌘ is held.
     @State private var shortcutHints = SpaceShortcutHints()
     @State private var scrolled = false
+    @State private var scrollOffset: CGFloat = 0
     @State private var springSpace: URL?
     @State private var springTask: Task<Void, Never>?
 
@@ -220,13 +222,7 @@ struct SpacesPane: View {
     private static let pitch = rowHeight + 2
 
     var body: some View {
-        ScrollViewReader { proxy in
-            list
-                .onChange(of: highlighted) { _, url in
-                    guard let url else { return }
-                    withAnimation(.smooth(duration: 0.2)) { proxy.scrollTo(url) }
-                }
-        }
+        list
         .focusable()
         .focusEffectDisabled()
         .focused($focused)
@@ -293,7 +289,27 @@ struct SpacesPane: View {
         .background(WindowMoveArea())
     }
 
+    /// A native drop target: SwiftUI's `onDrop` here registers no view, so Finder drags found nothing to drop on.
     private var scrollList: some View {
+        FileDropArea(id: "spacesDrop", onMove: { location in
+            externalDrop = CGPoint(x: location.x, y: location.y + scrollOffset)
+        }, onExit: {
+            externalDrop = nil
+        }, onDrop: { urls, location, copy in
+            addDropped(urls, at: CGPoint(x: location.x, y: location.y + scrollOffset), copy: copy)
+        }) {
+            // Inside the drop area's own hosting view, where the scroll view lives.
+            ScrollViewReader { proxy in
+                scrollContent
+                    .onChange(of: highlighted) { _, url in
+                        guard let url else { return }
+                        withAnimation(.smooth(duration: 0.2)) { proxy.scrollTo(url) }
+                    }
+            }
+        }
+    }
+
+    private var scrollContent: some View {
         ScrollView {
             LazyVStack(spacing: 2) {
                 ForEach(Array(spaces.enumerated()), id: \.element) { index, url in
@@ -351,14 +367,11 @@ struct SpacesPane: View {
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .animation(.smooth(duration: 0.2), value: insertionIndex)
-            .onDrop(of: [.fileURL], delegate: ExternalDrop(
-                onMove: { externalDrop = $0 },
-                onExit: { externalDrop = nil },
-                onDrop: addDropped))
         }
         .clipped()
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y > 0.5 } action: { _, scrolled in
-            self.scrolled = scrolled
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.y } action: { _, offset in
+            scrolled = offset > 0.5
+            scrollOffset = offset
         }
     }
 
@@ -591,7 +604,7 @@ private struct SpaceRow: View {
                 Divider()
                 Button("Delete Space", action: onForget)
             } else {
-                Button("Import Into Typewright…") { Opener.shared.askToImport(url, external: false) }
+                Button("Copy into Library…") { Opener.shared.askToImport(url, external: false) }
                 Divider()
                 Button("Remove From Spaces…", action: onForget)
             }

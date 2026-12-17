@@ -342,42 +342,6 @@ struct SidebarView: View {
     }
 }
 
-/// Accepts file URLs from other apps and reports the pointer while they hover.
-struct ExternalDrop: DropDelegate {
-    let onMove: (CGPoint) -> Void
-    let onExit: () -> Void
-    let onDrop: ([URL], CGPoint, Bool) -> Void
-
-    func dropEntered(info: DropInfo) { onMove(info.location) }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        onMove(info.location)
-        return DropProposal(operation: NSEvent.modifierFlags.contains(.option) ? .copy : .move)
-    }
-
-    func dropExited(info: DropInfo) { onExit() }
-
-    func performDrop(info: DropInfo) -> Bool {
-        let providers = info.itemProviders(for: [.fileURL])
-        guard !providers.isEmpty else { return false }
-        let location = info.location
-        let copy = NSEvent.modifierFlags.contains(.option)
-        Task { @MainActor in
-            var urls: [URL] = []
-            for provider in providers {
-                if let url = await Self.load(provider) { urls.append(url) }
-            }
-            onDrop(urls, location, copy)
-        }
-        return true
-    }
-
-    private static func load(_ provider: NSItemProvider) async -> URL? {
-        await withCheckedContinuation { cont in
-            _ = provider.loadObject(ofClass: URL.self) { url, _ in cont.resume(returning: url) }
-        }
-    }
-}
 
 func copyPath(_ url: URL) { copyPath(url.path) }
 
