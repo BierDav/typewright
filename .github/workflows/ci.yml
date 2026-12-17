@@ -46,8 +46,9 @@ jobs:
           name: tested-cargo-lock
           path: typstBridge/Cargo.lock
       # Only main saves, so pull requests start from main's build and don't crowd out its cache.
+      # A failed test still leaves a finished Rust build worth keeping.
       - name: Save Rust build cache
-        if: github.event_name == 'push' && steps.rust-cache.outputs.cache-hit != 'true'
+        if: ${{ !cancelled() && github.event_name == 'push' && steps.rust-cache.outputs.cache-hit != 'true' }}
         uses: actions/cache/save@v4
         with:
           path: |
