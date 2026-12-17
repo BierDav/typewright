@@ -441,7 +441,7 @@ final class Opener {
         ]
         // Git keeps a checkout's history already, so leaving it where it is comes first.
         if offersExternal { if git { items.insert(external, at: 0) } else { items.append(external) } }
-        promptState(state).ask(PalettePage(title: "Import “\(name)”", placeholder: "Link or copy “\(name)”…",
+        promptState(state).ask(PalettePage(title: "Import “\(name)”", placeholder: offersExternal ? "Link or copy “\(name)”…" : "Choose how to copy “\(name)”…",
                                            kind: .list { items }))
     }
 

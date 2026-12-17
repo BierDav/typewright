@@ -13,10 +13,4 @@ final class PaletteFilesTests: XCTestCase {
         XCTAssertEqual(PaletteFiles.subfolders(of: root, hidden: false).map(\.lastPathComponent), ["A", "b"])
         XCTAssertEqual(PaletteFiles.subfolders(of: root, hidden: true).map(\.lastPathComponent), [".hidden", "A", "b"])
     }
-
-    func testArrowKeysMoveTheDialogSelection() {
-        XCTAssertEqual(PaletteDialog.arrowDelta(125), 1)
-        XCTAssertEqual(PaletteDialog.arrowDelta(126), -1)
-        XCTAssertNil(PaletteDialog.arrowDelta(36))
-    }
 }

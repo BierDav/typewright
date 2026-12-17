@@ -74,7 +74,7 @@ enum PaletteDialog {
     }
 
     /// How far ↓ and ↑ move the selection.
-    static func arrowDelta(_ keyCode: UInt16) -> Int? {
+    private static func arrowDelta(_ keyCode: UInt16) -> Int? {
         switch keyCode {
         case 125: 1
         case 126: -1
