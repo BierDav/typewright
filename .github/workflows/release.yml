@@ -34,24 +34,9 @@ jobs:
       # Same Xcode as local development, so CI compiles what we compile.
       - name: Select Xcode 27.1
         run: sudo xcode-select -s /Applications/Xcode_27.1.app
-      - name: Update solveng to its latest main
-        run: scripts/update-solveng.sh
       - name: Calculate version
         id: version
         run: echo "version=$(scripts/next-version.sh '${{ inputs.channel }}' '${{ inputs.major }}')" >> "$GITHUB_OUTPUT"
-      - name: Restore Rust build cache
-        id: rust-cache
-        uses: actions/cache/restore@v4
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            .build/cargo
-          key: rust-release-${{ hashFiles('**/Cargo.lock', '**/Cargo.toml', 'sharedCore/**/*.rs', 'typstBridge/**/*.rs', 'jjBridge/**/*.rs') }}
-          restore-keys: |
-            rust-release-
-            rust-
 
       # CI tests every push to main; a release of the same commit takes its result, and the solveng it tested,
       # instead of testing again.
@@ -84,6 +69,23 @@ jobs:
             cancelled|skipped) echo "CI was $conclusion; testing here." ;;
             *) echo "::error::CI $conclusion for this commit: $url. Fix it, or release with Skip tests."; exit 1 ;;
           esac
+
+      - name: Update solveng to its latest main
+        if: steps.ci.outputs.tested != 'true'
+        run: scripts/update-solveng.sh
+      - name: Restore Rust build cache
+        id: rust-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            .build/cargo
+          key: rust-release-${{ hashFiles('**/Cargo.lock', '**/Cargo.toml', 'sharedCore/**/*.rs', 'typstBridge/**/*.rs', 'jjBridge/**/*.rs') }}
+          restore-keys: |
+            rust-release-
+            rust-
 
       - name: Test
         if: ${{ !inputs.skip_tests && steps.ci.outputs.tested != 'true' }}
