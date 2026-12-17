@@ -469,9 +469,9 @@ struct CommandPalette: View {
         }
         let all = SpaceList.all
         if !SpaceMigration.externalSpaces(all, repository: SpaceList.repository).isEmpty {
-            items.append(PaletteItem(id: "spaces.importExternal", title: "Import External Spaces…",
-                                     subtitle: "Move spaces into the library for history", icon: "square.and.arrow.down", section: "Spaces",
-                                     keywords: ["migrate", "migration", "external folders", "library", "history"],
+            items.append(PaletteItem(id: "spaces.importExternal", title: "Copy Linked Spaces into Library…",
+                                     subtitle: "Keeps a history of their changes", icon: "square.and.arrow.down", section: "Spaces",
+                                     keywords: ["import", "migrate", "migration", "external folders", "library", "history"],
                                      action: .run { DispatchQueue.main.async { SpaceMigration.show() } }))
         }
         let spaces = all.filter { $0.path != workspace?.root.path }
