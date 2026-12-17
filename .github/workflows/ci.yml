@@ -15,6 +15,18 @@ jobs:
         run: sudo xcode-select -s /Applications/Xcode_27.1.app
       - name: Update solveng to its latest main
         run: scripts/update-solveng.sh
+      # Compiling the Rust bridges from scratch takes most of a cold run.
+      - name: Restore Rust build cache
+        id: rust-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            .build/cargo
+          key: rust-${{ hashFiles('**/Cargo.lock', '**/Cargo.toml', 'sharedCore/**/*.rs', 'typstBridge/**/*.rs', 'jjBridge/**/*.rs') }}
+          restore-keys: rust-
       - name: Test Rust core
         run: cargo test --manifest-path sharedCore/Cargo.toml --target-dir .build/cargo
       - name: Build and test
@@ -26,3 +38,14 @@ jobs:
         run: |
           xcodebuild -project macApp/Typewright.xcodeproj -scheme Typewright \
             -derivedDataPath .build CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual test
+      # Only main saves, so pull requests start from main's build and don't crowd out its cache.
+      - name: Save Rust build cache
+        if: github.event_name == 'push' && steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            .build/cargo
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
