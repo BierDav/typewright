@@ -46,9 +46,12 @@ enum PaletteDialog {
     }
 
     /// Returns the chosen item's id, or nil when the dialog is cancelled.
-    static func choose(_ title: String, detail: String? = nil, choices: [Choice], over window: NSWindow? = nil) -> String? {
+    /// `activates` off leaves another app in front, as after showing something in Finder.
+    static func choose(_ title: String, detail: String? = nil, choices: [Choice], over window: NSWindow? = nil,
+                       activates: Bool = true) -> String? {
         guard case .choice(let id) = run(Model(kind: .choice, title: title, detail: detail, placeholder: title,
-                                              button: primary(choices), choices: choices), over: window) else { return nil }
+                                              button: primary(choices), choices: choices), over: window,
+                                         activates: activates) else { return nil }
         return id
     }
 
@@ -70,13 +73,22 @@ enum PaletteDialog {
         return checked
     }
 
+    /// How far ↓ and ↑ move the selection.
+    static func arrowDelta(_ keyCode: UInt16) -> Int? {
+        switch keyCode {
+        case 125: 1
+        case 126: -1
+        default: nil
+        }
+    }
+
     private static func primary(_ choices: [Choice]) -> String {
         choices.first { $0.id != "cancel" }?.title ?? "Select"
     }
 
     // MARK: - Presentation
 
-    private static func run(_ model: Model, over window: NSWindow?) -> Result? {
+    private static func run(_ model: Model, over window: NSWindow?, activates: Bool = true) -> Result? {
         // Tests run without anyone to click; like alerts, the dialog counts as cancelled.
         guard !SpaceRepository.isTestHost else {
             NSLog("PaletteDialog: %@", model.title)
@@ -131,10 +143,15 @@ enum PaletteDialog {
                 model.accept()
                 return nil
             }
+            // The arrows too; the field's own handling doesn't see them once it lost focus.
+            if let delta = arrowDelta(event.keyCode), model.kind != .input, model.kind != .message {
+                model.move(delta)
+                return nil
+            }
             return event
         }
         dialog.makeKeyAndOrderFront(nil)
-        NSApp.activate()
+        if activates { NSApp.activate() }
         NSApp.runModal(for: dialog)
         if let monitor { NSEvent.removeMonitor(monitor) }
         dialog.orderOut(nil)
@@ -211,6 +228,12 @@ private final class Model {
 
     func cancel() {
         finish?(nil)
+    }
+
+    func move(_ delta: Int) {
+        let count = visible.count
+        guard count > 0 else { return }
+        selection = (selection + delta + count) % count
     }
 }
 
@@ -290,8 +313,6 @@ private struct PaletteDialogView: View {
                     .font(.system(size: 16))
                     .focused($focused)
                     .onSubmit(model.accept)
-                    .onKeyPress(.downArrow) { move(1); return .handled }
-                    .onKeyPress(.upArrow) { move(-1); return .handled }
                     .onKeyPress(.escape) { model.cancel(); return .handled }
             }
         }
@@ -362,12 +383,6 @@ private struct PaletteDialogView: View {
                 .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
             Text(label).foregroundStyle(.secondary)
         }
-    }
-
-    private func move(_ delta: Int) {
-        let count = model.visible.count
-        guard count > 0 else { return }
-        model.selection = (model.selection + delta + count) % count
     }
 }
 

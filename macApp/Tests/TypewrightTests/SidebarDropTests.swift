@@ -178,7 +178,7 @@ final class SidebarDropTests: XCTestCase {
         XCTAssertEqual(copying, false)
     }
 
-    @MainActor private final class FinderDrag: NSObject, @preconcurrency NSDraggingInfo {
+    @MainActor final class FinderDrag: NSObject, @preconcurrency NSDraggingInfo {
         let draggingPasteboard = NSPasteboard.withUniqueName()
         let draggingDestinationWindow: NSWindow?
         var draggingSourceOperationMask: NSDragOperation = FileDragGesture.Source.operations

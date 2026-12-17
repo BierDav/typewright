@@ -4,6 +4,9 @@ import AppKit
 enum PaletteFiles {
     static func folder(_ title: String, initial: URL? = nil, root: URL? = nil) -> URL? {
         var directory = initial ?? FileManager.default.homeDirectoryForCurrentUser
+        var showsHidden = false
+        // After Show in Finder, Finder stays in front until the user comes back.
+        var activates = true
         func allowed(_ url: URL) -> Bool {
             guard let root else { return true }
             let path = url.resolvingSymlinksInPath().standardizedFileURL.path
@@ -11,10 +14,7 @@ enum PaletteFiles {
             return path == base || path.hasPrefix(base + "/")
         }
         while true {
-            let children = ((try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey],
-                                                                         options: [.skipsHiddenFiles])) ?? [])
-                .filter { allowed($0) && (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
-                .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            let children = subfolders(of: directory, hidden: showsHidden).filter(allowed)
             var choices = [PaletteDialog.Choice(id: "select", title: "Choose This Folder", subtitle: directory.path, icon: "checkmark")]
             let parent = directory.deletingLastPathComponent()
             if parent != directory, allowed(parent) {
@@ -22,10 +22,19 @@ enum PaletteFiles {
             }
             choices.append(.init(id: "path", title: "Go to Folder…", icon: "folder"))
             choices.append(.init(id: "new", title: "New Folder…", icon: "folder.badge.plus"))
+            choices.append(.init(id: "finder", title: "Show in Finder", icon: "macwindow"))
+            choices.append(.init(id: "hidden", title: showsHidden ? "Hide Hidden Folders" : "Show Hidden Folders",
+                                 icon: showsHidden ? "eye.slash" : "eye"))
             choices += children.enumerated().map { .init(id: "folder.\($0.offset)", title: $0.element.lastPathComponent, icon: "folder") }
-            guard let choice = PaletteDialog.choose(title, detail: directory.path, choices: choices) else { return nil }
+            let answer = PaletteDialog.choose(title, detail: directory.path, choices: choices, activates: activates)
+            activates = true
+            guard let choice = answer else { return nil }
             switch choice {
             case "select": return directory.standardizedFileURL
+            case "finder":
+                NSWorkspace.shared.activateFileViewerSelecting([directory])
+                activates = false
+            case "hidden": showsHidden.toggle()
             case "parent": directory = parent
             case "path":
                 guard let path = PaletteDialog.input("Go to Folder", initial: directory.path, button: "Go") else { continue }
@@ -47,6 +56,15 @@ enum PaletteFiles {
                 if let index = Int(choice.dropFirst("folder.".count)), children.indices.contains(index) { directory = children[index] }
             }
         }
+    }
+
+    /// The folders inside `directory`, by name; hidden ones (dot folders, ~/Library) only when asked for.
+    static func subfolders(of directory: URL, hidden: Bool) -> [URL] {
+        let options: FileManager.DirectoryEnumerationOptions = hidden ? [] : [.skipsHiddenFiles]
+        return ((try? FileManager.default.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.isDirectoryKey],
+                                                               options: options)) ?? [])
+            .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 
     static func save(_ title: String, name: String, directory: URL) -> URL? {
