@@ -12,9 +12,15 @@ on:
         description: Major release (breaking changes)
         type: boolean
         default: false
+      skip_tests:
+        description: Skip tests (releases without waiting for or running them)
+        type: boolean
+        default: false
 
 permissions:
   contents: write
+  # Reads the CI run of the released commit.
+  actions: read
 
 concurrency: release
 
@@ -28,13 +34,61 @@ jobs:
       # Same Xcode as local development, so CI compiles what we compile.
       - name: Select Xcode 27.1
         run: sudo xcode-select -s /Applications/Xcode_27.1.app
-      - name: Update solveng to its latest main
-        run: scripts/update-solveng.sh
       - name: Calculate version
         id: version
         run: echo "version=$(scripts/next-version.sh '${{ inputs.channel }}' '${{ inputs.major }}')" >> "$GITHUB_OUTPUT"
 
+      # CI tests every push to main; a release of the same commit takes its result, and the solveng it tested,
+      # instead of testing again.
+      - name: Reuse CI result
+        id: ci
+        if: ${{ !inputs.skip_tests }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --event push --branch main \
+            --limit 20 --json databaseId,conclusion --jq '[.[] | select(.conclusion != "cancelled" and .conclusion != "skipped")][0].databaseId // empty')
+          if [ -z "$run" ]; then
+            echo "No CI run for $GITHUB_SHA; testing here."
+            exit 0
+          fi
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+          echo "Waiting for CI: $url"
+          gh run watch "$run" --repo "$GITHUB_REPOSITORY" --interval 30 >/dev/null
+          conclusion=$(gh run view "$run" --repo "$GITHUB_REPOSITORY" --json conclusion --jq .conclusion)
+          case $conclusion in
+            success)
+              # Runs from before CI kept its lock file can't say which solveng they tested.
+              if gh run download "$run" --repo "$GITHUB_REPOSITORY" --name tested-cargo-lock --dir "$RUNNER_TEMP/tested"; then
+                cp "$RUNNER_TEMP/tested/Cargo.lock" typstBridge/Cargo.lock
+                echo "tested=true" >> "$GITHUB_OUTPUT"
+              else
+                echo "CI kept no lock file; testing here."
+              fi
+              ;;
+            cancelled|skipped) echo "CI was $conclusion; testing here." ;;
+            *) echo "::error::CI $conclusion for this commit: $url. Fix it, or release with Skip tests."; exit 1 ;;
+          esac
+
+      - name: Update solveng to its latest main
+        if: steps.ci.outputs.tested != 'true'
+        run: scripts/update-solveng.sh
+      - name: Restore Rust build cache
+        id: rust-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            .build/cargo
+          key: rust-release-${{ hashFiles('**/Cargo.lock', '**/Cargo.toml', 'sharedCore/**/*.rs', 'typstBridge/**/*.rs', 'jjBridge/**/*.rs') }}
+          restore-keys: |
+            rust-release-
+            rust-
+
       - name: Test
+        if: ${{ !inputs.skip_tests && steps.ci.outputs.tested != 'true' }}
         # A hung test would otherwise hold the runner for six hours.
         timeout-minutes: 45
         # xcodebuild hands TEST_RUNNER_ variables to the tests without the prefix.
@@ -108,4 +162,16 @@ jobs:
           git add Casks
           git commit -m "typewright $VERSION"
           git push
+
+      # Releases build both architectures; their cache keeps the x86_64 half too.
+      - name: Save Rust build cache
+        if: steps.rust-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            .build/cargo
+          key: ${{ steps.rust-cache.outputs.cache-primary-key }}
 
