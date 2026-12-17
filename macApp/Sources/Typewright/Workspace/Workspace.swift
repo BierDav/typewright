@@ -2055,6 +2055,38 @@ final class Workspace: EditorLanguage {
                                                 fontPaths: fontDirs)
             if result.output != nil { return nil }
         }
+        return Self.failure(of: result)
+    }
+
+    /// Writes the main file as one self-contained HTML page, with its images and the font folders' fonts inside.
+    func exportHTML(to url: URL) async -> String? {
+        guard let previewFile, let compiler = CompilerManager.shared.active else { return "No compiler available." }
+        let result: CompileResult
+        switch compiler {
+        case .builtin:
+            guard let rel = relative(previewFile) else { return "The file is outside the project." }
+            result = await builtin.compile(main: rel, buffers: relativeBuffers(), format: .html)
+        case .binary(let binary):
+            flushSaves()
+            let temp = FileManager.default.temporaryDirectory.appendingPathComponent("Typewright-Export-\(UUID().uuidString).html")
+            result = await exportRunner.compile(binary: binary, main: previewFile, root: root, output: temp, format: .html,
+                                                fontPaths: fontDirs)
+            try? FileManager.default.removeItem(at: temp)
+        }
+        guard let data = result.output else { return Self.failure(of: result) }
+        let folder = previewFile.deletingLastPathComponent(), fonts = fontDirs
+        do {
+            let page = try await Task.detached {
+                try HTMLExport.document(String(decoding: data, as: UTF8.self), root: folder, fontDirectories: fonts, dark: false)
+            }.value
+            try Data(page.utf8).write(to: url, options: .atomic)
+            return nil
+        } catch {
+            return error.localizedDescription
+        }
+    }
+
+    private static func failure(of result: CompileResult) -> String {
         let errors = result.diagnostics.filter { $0.severity == .error }
         return errors.isEmpty ? result.log : errors.map { "\($0.path):\($0.line): \($0.message)" }.joined(separator: "\n")
     }

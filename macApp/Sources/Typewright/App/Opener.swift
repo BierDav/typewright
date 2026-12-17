@@ -154,6 +154,10 @@ final class Opener {
                 if keys.findInSpace.matches(event) { self.showSearch(); return true }
                 if keys.moveFile.matches(event) { self.showPalette(page: "file.move"); return true }
                 if keys.closeSpace.matches(event) { self.closeSpace(); return true }
+                if keys.print.matches(event), let workspace = state.workspace {
+                    Printing.printShown(in: workspace, window: event.window)
+                    return true
+                }
                 if keys.back.matches(event), let workspace = state.workspace { workspace.goBack(); return true }
                 if keys.forward.matches(event), let workspace = state.workspace { workspace.goForward(); return true }
                 if keys.togglePreview.matches(event), let workspace = state.workspace {
@@ -198,6 +202,11 @@ final class Opener {
     func togglePreview() { keyState?.workspace?.togglePreviewVisibility() }
 
     func previewCurrentFile() { keyState?.workspace?.previewSelectedFile() }
+
+    func printShown() {
+        guard let state = keyState, let workspace = state.workspace else { return }
+        Printing.printShown(in: workspace, window: state.window)
+    }
 
     /// History of a file that may be deleted, in the window showing its space (opened if needed).
     func showHistory(of file: URL, inSpace space: URL) {

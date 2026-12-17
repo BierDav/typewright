@@ -270,6 +270,7 @@ struct Shortcuts: Equatable {
     var openSpace = KeyBinding(.character("o"), .command)
     var moveFile = KeyBinding(.character("i"), [.command, .option])
     var closeSpace = KeyBinding(.character("w"), [.command, .control])
+    var print = KeyBinding(.character("p"), .command)
     var togglePreview = KeyBinding(.character("-"), .command)
     var previewCurrentFile = KeyBinding(.character("-"), [.command, .shift])
     var findInSpace = KeyBinding(.character("f"), [.command, .shift])
@@ -308,7 +309,7 @@ struct Shortcuts: Equatable {
 /// A command the layouts bind, as listed in the layout editor.
 enum ShortcutCommand: String, CaseIterable, Identifiable {
     case settings, newFile, newWindow, openSpace, closeSpace, palette, showSpaces, sidebar
-    case moveFile, findInSpace
+    case moveFile, findInSpace, print
     case back, forward
     case togglePreview, previewCurrentFile
     case find, replace, findNext, findPrevious
@@ -331,6 +332,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable {
         case .sidebar: return "Toggle Sidebar"
         case .moveFile: return "Move File…"
         case .findInSpace: return "Find in Space…"
+        case .print: return "Print…"
         case .back: return "Back"
         case .forward: return "Forward"
         case .togglePreview: return "Cycle Preview Mode"
@@ -365,7 +367,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable {
     var section: String {
         switch self {
         case .settings, .newFile, .newWindow, .openSpace, .closeSpace, .palette, .showSpaces, .sidebar: return "App"
-        case .moveFile, .findInSpace: return "Files"
+        case .moveFile, .findInSpace, .print: return "Files"
         case .back, .forward: return "Navigation"
         case .togglePreview, .previewCurrentFile: return "Preview"
         case .find, .replace, .findNext, .findPrevious: return "Search"
@@ -389,6 +391,7 @@ enum ShortcutCommand: String, CaseIterable, Identifiable {
         case .sidebar: return \.sidebar
         case .moveFile: return \.moveFile
         case .findInSpace: return \.findInSpace
+        case .print: return \.print
         case .back: return \.back
         case .forward: return \.forward
         case .togglePreview: return \.togglePreview
@@ -542,6 +545,7 @@ struct KeyLayout: Identifiable, Equatable {
             ("Move File…", keys.moveFile),
             ("Close Space", keys.closeSpace),
             ("Find in Space…", keys.findInSpace),
+            ("Print…", keys.print),
             ("Back", keys.back),
             ("Forward", keys.forward),
             ("Command Palette…", keys.palette),

@@ -640,6 +640,9 @@ struct CommandPalette: View {
                                          section: "File", keywords: ["format code", "prettify", "typstyle", "reformat"],
                                          action: .run { ws.formatSelected() }))
             }
+            items.append(PaletteItem(id: "file.print", title: "Print…", icon: "printer", shortcut: keys.print.display,
+                                     section: "File", keywords: ["pdf", "paper", name],
+                                     action: .run { Printing.printShown(in: ws, window: NSApp.keyWindow) }))
             if ws.showsMarkdown {
                 items.append(PaletteItem(id: "preview", title: ws.showsMarkdownSource ? "Hide Editor" : "Show Editor",
                                          icon: "chevron.left.forwardslash.chevron.right", shortcut: keys.previewCurrentFile.display,

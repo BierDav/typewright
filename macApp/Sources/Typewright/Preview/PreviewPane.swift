@@ -171,6 +171,9 @@ struct PreviewPane: View {
             }
             Divider()
             Button("Export PDF…", action: exportPDF)
+            Button("Export HTML…", action: exportHTML)
+            Divider()
+            Button("Print…") { Printing.printPreview(of: workspace, window: NSApp.keyWindow) }
         } label: {
             Image(systemName: "ellipsis")
         }
@@ -188,6 +191,15 @@ struct PreviewPane: View {
         guard let url = PaletteFiles.save("Export PDF", name: name, directory: baseURL) else { return }
         Task {
             guard let error = await workspace.exportPDF(to: url) else { return }
+            PaletteDialog.message("Export failed", detail: error)
+        }
+    }
+
+    private func exportHTML() {
+        let name = (workspace.previewFile?.deletingPathExtension().lastPathComponent ?? workspace.name) + ".html"
+        guard let url = PaletteFiles.save("Export HTML", name: name, directory: baseURL) else { return }
+        Task {
+            guard let error = await workspace.exportHTML(to: url) else { return }
             PaletteDialog.message("Export failed", detail: error)
         }
     }
