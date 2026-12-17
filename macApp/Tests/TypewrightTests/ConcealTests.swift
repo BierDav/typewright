@@ -652,13 +652,18 @@ final class ConcealTests: XCTestCase {
     }
 
     func testColumnHitTestingStaysStableNearHiddenOpeningQuotes() async {
+        // One view, analyzed once: each analysis waits out a 40 ms debounce, too slow for 605 probes.
+        let tv = TypstTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 200))
+        tv.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
+        tv.string = "#math(\n  $ \"pytagoras\"(a, b) $\n  $ \"circle\"(x, r) $\n  $ r := 3 $\n)"
+        Highlighter.apply(to: tv.textStorage!, font: tv.font!)
+        tv.concealsMath = true
+        await tv.concealAnalysis.task?.value
+        let initial = tv.selectedRange()
         for (step, delta) in (-40...80).flatMap({ step in [-0.4, -0.2, 0, 0.2, 0.4].map { (step, $0) } }) {
-            let tv = TypstTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 200))
-            tv.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
-            tv.string = "#math(\n  $ \"pytagoras\"(a, b) $\n  $ \"circle\"(x, r) $\n  $ r := 3 $\n)"
-            Highlighter.apply(to: tv.textStorage!, font: tv.font!)
-            tv.concealsMath = true
-            await tv.concealAnalysis.task?.value
+            // Each probe starts where a fresh view would.
+            tv.endColumns()
+            tv.setSelectedRange(initial)
             let lm = tv.layoutManager!, container = tv.textContainer!
             lm.ensureLayout(for: container)
             let source = tv.string as NSString
