@@ -114,6 +114,10 @@ struct AppCommands: Commands {
             Button("Close Space") { Opener.shared.closeSpace() }
                 .keyboardShortcut(keys.closeSpace)
         }
+        CommandGroup(replacing: .printItem) {
+            Button("Print…") { Opener.shared.printShown() }
+                .keyboardShortcut(keys.print)
+        }
         CommandGroup(after: .textEditing) {
             Button("Find in Space…") { Opener.shared.showSearch() }
                 .keyboardShortcut(keys.findInSpace)
