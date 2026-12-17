@@ -100,6 +100,7 @@ final class PrintingTests: XCTestCase {
         XCTAssertTrue(html.contains("Exported"))
         XCTAssertTrue(html.contains("<base href="))
         XCTAssertFalse(html.contains("twimage:"), "images travel inside the page")
+        XCTAssertTrue(html.contains("src=\"data:image/svg+xml;base64,"))
     }
 
     // MARK: - Helpers
@@ -122,7 +123,8 @@ final class PrintingTests: XCTestCase {
 
     /// Prints what ⌘P would to a PDF file instead of a printer.
     private func printedDocument() async throws -> PDFDocument {
-        guard case .job(let job) = await Printing.job(forShownIn: ws) else { throw XCTSkip("nothing to print") }
+        let outcome = await Printing.job(forShownIn: ws)
+        guard case .job(let job) = outcome else { throw NoPrintJob(outcome: "\(outcome)") }
         let out = root.appendingPathComponent("printed-\(UUID().uuidString).pdf")
         job.operation.printInfo.jobDisposition = .save
         job.operation.printInfo.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = out
@@ -133,6 +135,10 @@ final class PrintingTests: XCTestCase {
         }
         XCTAssertTrue(ok)
         return try XCTUnwrap(PDFDocument(url: out))
+    }
+
+    private struct NoPrintJob: Error {
+        let outcome: String
     }
 
     private func wait(_ condition: @escaping () -> Bool) async throws {
