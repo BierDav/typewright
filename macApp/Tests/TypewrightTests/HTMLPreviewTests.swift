@@ -332,7 +332,8 @@ final class HTMLPreviewTests: XCTestCase {
         preview.show((inserted + lines + inserted).joined(), baseURL: base)
         try await waitFor("document.querySelectorAll('h2').length === 40")
         let afterInsert = try await preview.view.evaluateJavaScript(top) as! Double
-        XCTAssertEqual(afterInsert, before, accuracy: 1)
+        // Each reading can round a pixel either way, so they may differ by two.
+        XCTAssertEqual(afterInsert, before, accuracy: 2)
 
         // One wrapper around everything comes in whole; unchanged elements inside it still hold the view.
         preview.show("<main>\(lines.joined())</main>", baseURL: base)
