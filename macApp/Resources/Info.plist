@@ -24,6 +24,12 @@
 	<string>public.app-category.productivity</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<!-- macOS malloc otherwise keeps freed memory dirty: typst frees gigabytes after big compiles. -->
+	<key>LSEnvironment</key>
+	<dict>
+		<key>MallocSpaceEfficient</key>
+		<string>1</string>
+	</dict>
 	<key>NSHumanReadableCopyright</key>
 	<string>MIT License</string>
 	<key>CFBundleDocumentTypes</key>

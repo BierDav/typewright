@@ -6,7 +6,7 @@ use std::ffi::{CStr, CString, c_char};
 use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
-use parking_lot::Mutex;
+use parking_lot::{Mutex, RwLock};
 use typst::World;
 use typst::diag::{FileResult, SourceDiagnostic, Warned};
 use typst::foundations::{Bytes, Datetime, Duration};
@@ -27,6 +27,9 @@ use crate::{LIBRARY, Slot, decode, highlight_runs, markdown, refactor_json, solv
 
 /// Typst's deep recursion overflows the small stacks of GCD threads.
 const STACK_SIZE: usize = 64 * 1024 * 1024;
+
+/// Held shared by compiles, so `tw_trim` never empties the cache under one.
+static COMPILING: RwLock<()> = RwLock::new(());
 
 // Shared by all worlds: scanning fonts is slow and packages live in the same cache as the CLI's.
 /// System and embedded fonts, scanned once; every world's store repeats them after its own font folders.
@@ -137,8 +140,8 @@ impl TWWorld {
                 .expect("spawn compile thread")
                 .join()
         });
-        // Keep the memoization cache bounded, like `typst watch`.
-        typst::comemo::evict(10);
+        // Keep the memoization cache bounded; big documents add hundreds of MB per age.
+        typst::comemo::evict(3);
         result.unwrap_or_else(|panic| {
             let message = panic
                 .downcast_ref::<String>()
@@ -320,6 +323,14 @@ pub extern "C" fn tw_warm_up() {
     LazyLock::force(&DEFAULT_FONTS);
 }
 
+/// Empties the memoization cache unless a compile runs; returns whether it did.
+#[unsafe(no_mangle)]
+pub extern "C" fn tw_trim() -> bool {
+    let Some(_idle) = COMPILING.try_write() else { return false };
+    typst::comemo::evict(0);
+    true
+}
+
 /// # Safety
 /// `root` must be a valid C string.
 #[unsafe(no_mangle)]
@@ -433,6 +444,8 @@ pub unsafe extern "C" fn tw_world_reset(world: *mut TWWorld) {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn tw_world_compile(world: *mut TWWorld, format: TWFormat) -> TWResult {
     let world = unsafe { &mut *world };
+    // Covers the recovery compiles of the diagnostics too.
+    let _compiling = COMPILING.read();
     let (output, diags) = world.compile(format);
     let fallback = diags.iter().map(|d| crate::diagnostic(world, d)).collect();
     let json = std::thread::scope(|scope| {
@@ -795,6 +808,34 @@ mod solveng_tests {
                 let page = tw_world_preview_page(world, index);
                 assert!(std::slice::from_raw_parts(page.data, page.len).starts_with(b"%PDF"));
             }
+            tw_world_free(world);
+        }
+    }
+
+    #[test]
+    fn compiles_the_same_after_a_trim() {
+        let root = CString::new(std::env::temp_dir().to_str().unwrap()).unwrap();
+        let main = CString::new("trim.typ").unwrap();
+        let source = "#let f(n) = if n < 2 { n } else { f(n - 1) + f(n - 2) }\n= Trim\n#f(15) #lorem(40)";
+        unsafe {
+            let world = tw_world_new(root.as_ptr());
+            tw_world_set_main(world, main.as_ptr());
+            tw_world_set_overlay(world, main.as_ptr(), source.as_ptr(), source.len());
+            let html = || {
+                let result = tw_world_compile(world, TWFormat::Html);
+                assert!(!result.data.is_null(), "{}", CStr::from_ptr(result.diagnostics).to_string_lossy());
+                let text = String::from_utf8_lossy(std::slice::from_raw_parts(result.data, result.len)).into_owned();
+                tw_result_free(result);
+                text
+            };
+            let before = html();
+            assert!(before.contains("610"));
+            // Other tests compile meanwhile; the trim waits for a moment without one.
+            while !tw_trim() {
+                std::thread::sleep(std::time::Duration::from_millis(5));
+            }
+            assert_eq!(html(), before, "cold compile after the trim");
+            assert_eq!(html(), before, "warm compile after that");
             tw_world_free(world);
         }
     }
