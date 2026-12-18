@@ -9,4 +9,5 @@ xcodebuild -project "$root/macApp/Typewright.xcodeproj" -scheme Typewright -conf
 
 # One dev instance at a time; an installed release keeps running.
 pkill -f "$app/Contents/MacOS/Typewright" && sleep 1 || true
-exec "$app/Contents/MacOS/Typewright"
+# Launched directly, so set what Info.plist's LSEnvironment sets for Finder launches.
+MallocSpaceEfficient=1 exec "$app/Contents/MacOS/Typewright"
