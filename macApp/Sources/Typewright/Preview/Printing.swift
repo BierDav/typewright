@@ -92,9 +92,17 @@ enum Printing {
 
     // MARK: - Kinds
 
+    /// One page per sheet, filling the paper: PDFKit would shrink pages into the printer's margins on top of their own.
     private static func pdfJob(_ document: PDFDocument, title: String) -> Outcome {
-        guard let operation = document.printOperation(for: printInfo(), scalingMode: .pageScaleDownToFit, autoRotate: true)
-        else { return .failed("The PDF couldn't be printed.") }
+        guard document.pageCount > 0 else { return .failed("The PDF has no pages.") }
+        let info = printInfo()
+        info.leftMargin = 0
+        info.rightMargin = 0
+        info.topMargin = 0
+        info.bottomMargin = 0
+        let fit = PageFitOptions()
+        let operation = NSPrintOperation(view: PDFPagesView(document: document, fit: fit), printInfo: info)
+        operation.printPanel.addAccessoryController(fit)
         operation.jobTitle = title
         return .job(Job(operation: operation, keepAlive: document))
     }
@@ -233,6 +241,106 @@ private final class Runner: NSObject {
     @objc func operationDidRun(_ operation: NSPrintOperation, success: Bool, contextInfo: UnsafeMutableRawPointer?) {
         Self.running.remove(self)
         completion(success)
+    }
+}
+
+/// The print panel's choice of where PDF pages go: the whole paper, or the part the printer reaches.
+@MainActor
+private final class PageFitOptions: NSViewController, NSPrintPanelAccessorizing {
+    private static let key = "printWithinPrinterMargins"
+
+    @objc dynamic var withinPrinterMargins = UserDefaults.standard.bool(forKey: key) {
+        didSet { UserDefaults.standard.set(withinPrinterMargins, forKey: Self.key) }
+    }
+
+    override func loadView() {
+        let toggle = NSButton(checkboxWithTitle: "Fit pages within the printer's margins", target: self, action: #selector(toggled))
+        toggle.state = withinPrinterMargins ? .on : .off
+        let note = NSTextField(wrappingLabelWithString: "Typst pages have margins of their own. Without this, pages fill the paper, scaled to its size.")
+        note.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
+        note.textColor = .secondaryLabelColor
+        note.preferredMaxLayoutWidth = 320
+        let stack = NSStackView(views: [toggle, note])
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 4
+        stack.edgeInsets = NSEdgeInsets(top: 8, left: 20, bottom: 8, right: 20)
+        view = stack
+    }
+
+    @objc private func toggled(_ sender: NSButton) {
+        withinPrinterMargins = sender.state == .on
+    }
+
+    func localizedSummaryItems() -> [[NSPrintPanel.AccessorySummaryKey: String]] {
+        [[.itemName: "Pages", .itemDescription: withinPrinterMargins ? "Within the printer's margins" : "Fill the paper"]]
+    }
+
+    @objc nonisolated class var keyPathsForValuesAffectingLocalizedSummaryItems: Set<String> { ["withinPrinterMargins"] }
+
+    func keyPathsForValuesAffectingPreview() -> Set<String> { ["withinPrinterMargins"] }
+}
+
+/// Prints each page of a PDF on its own sheet, scaled to fit the paper or its printable part, turned to match its orientation.
+@MainActor
+private final class PDFPagesView: NSView {
+    private let document: PDFDocument
+    private let fit: PageFitOptions
+
+    init(document: PDFDocument, fit: PageFitOptions) {
+        self.document = document
+        self.fit = fit
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override var isFlipped: Bool { true }
+
+    private var info: NSPrintInfo { NSPrintOperation.current?.printInfo ?? .shared }
+
+    override func knowsPageRange(_ range: NSRangePointer) -> Bool {
+        let paper = info.paperSize
+        setFrameSize(NSSize(width: paper.width, height: paper.height * CGFloat(document.pageCount)))
+        range.pointee = NSRange(location: 1, length: document.pageCount)
+        return true
+    }
+
+    override func rectForPage(_ page: Int) -> NSRect {
+        let paper = info.paperSize
+        return NSRect(x: 0, y: paper.height * CGFloat(page - 1), width: paper.width, height: paper.height)
+    }
+
+    // Sheets start at the paper's corner, not the printable part's, which would clip its top and left.
+    override func locationOfPrintRect(_ rect: NSRect) -> NSPoint { .zero }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let paper = info.paperSize
+        let printable = info.imageablePageBounds
+        for index in 0..<document.pageCount {
+            let sheet = rectForPage(index + 1)
+            guard sheet.intersects(dirtyRect), let page = document.page(at: index) else { continue }
+            let area = fit.withinPrinterMargins
+                ? NSRect(x: sheet.minX + printable.minX, y: sheet.minY + paper.height - printable.maxY,
+                         width: printable.width, height: printable.height)
+                : sheet
+            var size = page.bounds(for: .cropBox).size
+            if page.rotation % 180 != 0 { size = NSSize(width: size.height, height: size.width) }
+            let turn = size.width != size.height && (size.width > size.height) != (area.width > area.height)
+            if turn { size = NSSize(width: size.height, height: size.width) }
+            let scale = min(area.width / size.width, area.height / size.height)
+            context.saveGState()
+            // Unflipped, so the page draws upright.
+            context.translateBy(x: area.midX - size.width * scale / 2, y: area.midY + size.height * scale / 2)
+            context.scaleBy(x: scale, y: -scale)
+            if turn {
+                context.translateBy(x: size.width, y: 0)
+                context.rotate(by: .pi / 2)
+            }
+            page.draw(with: .cropBox, to: context)
+            context.restoreGState()
+        }
     }
 }
 
