@@ -39,6 +39,37 @@ final class PrintingTests: XCTestCase {
         try await assertPrints("Typst body text.")
     }
 
+    func testTypstPagesFillThePaperWithoutPrinterMargins() async throws {
+        let saved = UserDefaults.standard.object(forKey: "printWithinPrinterMargins")
+        defer { UserDefaults.standard.set(saved, forKey: "printWithinPrinterMargins") }
+        UserDefaults.standard.set(false, forKey: "printWithinPrinterMargins")
+        // A5 has A4's proportions: filling A4 paper scales it up to the paper's edges.
+        let main = try write("main.typ", "#set page(paper: \"a5\", margin: 0pt, fill: red)\n#pagebreak()")
+        ws.select(main)
+        ws.setPreview(main)
+        ws.renderMode = .pdf
+        let printed = try await printedDocument(paper: NSSize(width: 595.28, height: 841.89))
+        XCTAssertEqual(printed.pageCount, 2)
+        let page = try XCTUnwrap(printed.page(at: 1))
+        let sheet = page.bounds(for: .mediaBox)
+        XCTAssertEqual(sheet.width, 595.28, accuracy: 1)
+        let rep = try XCTUnwrap(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: Int(sheet.width), pixelsHigh: Int(sheet.height), bitsPerSample: 8,
+            samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        let context = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: rep)).cgContext
+        context.setFillColor(.white)
+        context.fill(CGRect(origin: .zero, size: sheet.size))
+        page.draw(with: .mediaBox, to: context)
+        // Bitmap rows count from the top.
+        let red = { (x: CGFloat, y: CGFloat) in
+            let color = rep.colorAt(x: Int(x), y: Int(y))!
+            return color.redComponent > 0.8 && color.greenComponent < 0.4
+        }
+        XCTAssertTrue(red(sheet.midX, sheet.midY))
+        XCTAssertTrue(red(3, 3), "reaches the paper's edges instead of the printer's margins")
+        XCTAssertTrue(red(sheet.maxX - 3, sheet.maxY - 3))
+    }
+
     func testMarkdownPrintsRendered() async throws {
         ws.select(try write("notes.md", "# Markdown Heading\n\nSome **bold** words."))
         let text = try await printed()
@@ -122,9 +153,10 @@ final class PrintingTests: XCTestCase {
     }
 
     /// Prints what ⌘P would to a PDF file instead of a printer.
-    private func printedDocument() async throws -> PDFDocument {
+    private func printedDocument(paper: NSSize? = nil) async throws -> PDFDocument {
         let outcome = await Printing.job(forShownIn: ws)
         guard case .job(let job) = outcome else { throw NoPrintJob(outcome: "\(outcome)") }
+        if let paper { job.operation.printInfo.paperSize = paper }
         let out = root.appendingPathComponent("printed-\(UUID().uuidString).pdf")
         job.operation.printInfo.jobDisposition = .save
         job.operation.printInfo.dictionary()[NSPrintInfo.AttributeKey.jobSavingURL] = out
