@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import TypstBridge
 
 /// In-process typst that keeps its world between compiles, so edits only redo the work they affect.
@@ -70,6 +70,7 @@ final class BuiltinCompiler: @unchecked Sendable {
                     load(main: main, buffers: buffers)
                     let result = tw_world_compile(world, TWFormatCheck)
                     defer { tw_result_free(result) }
+                    CacheTrim.shared.noteCompile()
                     cont.resume(returning: result.data != nil ? Self.solvengReport(world) : nil)
                 }
             }
@@ -83,6 +84,7 @@ final class BuiltinCompiler: @unchecked Sendable {
                 load(main: main, buffers: buffers)
                 let result = tw_world_compile(world, TWFormatSVG)
                 defer { tw_result_free(result) }
+                CacheTrim.shared.noteCompile()
                 let pages = result.data.map { data in
                     Data(bytes: data, count: result.len).split(separator: 0, omittingEmptySubsequences: false)
                         .map { String(decoding: $0, as: UTF8.self) }
@@ -128,6 +130,7 @@ final class BuiltinCompiler: @unchecked Sendable {
         }
         let result = tw_world_compile(world, twFormat)
         defer { tw_result_free(result) }
+        CacheTrim.shared.noteCompile()
         let output = result.data.map { Data(bytes: $0, count: result.len) }
         let all = (try? JSONDecoder().decode([Entry].self, from: Data(String(cString: result.diagnostics).utf8))) ?? []
         // Diagnostics without a location can't be listed per file, so they become the failure log.
@@ -176,5 +179,40 @@ final class BuiltinCompiler: @unchecked Sendable {
         let length: Int?
         let severity: String
         let message: String
+    }
+}
+
+/// Empties typst's cache once compiles pause, which costs the next compile its head start: big documents
+/// keep gigabytes in it. Waits a minute while the app is in the background, ten while it's in front.
+private final class CacheTrim: @unchecked Sendable {
+    static let shared = CacheTrim()
+
+    // State is only touched on this queue.
+    private let queue = DispatchQueue(label: "dev.bierdav.Typewright.typst.trim", qos: .utility)
+    private var lastCompile = Date.distantPast
+    private var scheduled = false
+
+    func noteCompile() {
+        queue.async { [self] in
+            lastCompile = Date()
+            if !scheduled {
+                scheduled = true
+                check(after: 60)
+            }
+        }
+    }
+
+    private func check(after delay: TimeInterval) {
+        queue.asyncAfter(deadline: .now() + delay) { [self] in
+            let pause: TimeInterval = NSRunningApplication.current.isActive ? 600 : 60
+            let wait = pause - Date().timeIntervalSince(lastCompile)
+            if wait > 0 {
+                check(after: min(wait, 60))
+            } else if tw_trim() {
+                scheduled = false
+            } else {
+                check(after: 60)
+            }
+        }
     }
 }

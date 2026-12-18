@@ -44,6 +44,9 @@ const char *_Nonnull tw_version(void);
 /// Scans fonts and builds the standard library ahead of the first compile.
 void tw_warm_up(void);
 
+/// Empties typst's memoization cache to free its memory, unless a compile runs; returns whether it did.
+bool tw_trim(void);
+
 TWWorld *_Nonnull tw_world_new(const char *_Nonnull root);
 void tw_world_free(TWWorld *_Nonnull world);
 
