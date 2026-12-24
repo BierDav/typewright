@@ -112,6 +112,29 @@ h6.t { color: var(--muted); }
 .empty, .pending { color: var(--faint); font-size: 90%; padding: 4px 0; }
 pre.plain { margin: 0; white-space: pre-wrap; color: var(--muted); font-size: 85%; }
 
+/* Tables: cells to type in; the grips and add buttons around them show on hover */
+.k-table { margin: 8px 0 0; }
+.k-table > .gutter { top: 8px; }
+.grid { position: relative; width: max-content; max-width: 100%; box-sizing: border-box; padding: 0 20px 20px 0; }
+.scroll { overflow-x: auto; }
+.grid table { border-collapse: collapse; }
+.grid th, .grid td { padding: 0; border: 1px solid var(--border); vertical-align: top; text-align: start; cursor: text; }
+/* From 600 on, WebKit's bold command would turn header text back to normal. */
+.grid th { font-weight: 500; background: var(--soft); }
+.cell { min-width: 5em; padding: 6px 10px; }
+.grid :is(th, td):focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
+.grid .picked { background: var(--select); }
+.grid > button { appearance: none; position: absolute; border: 0; padding: 0; background: var(--hover); color: var(--muted);
+  font: 14px/1 -apple-system, sans-serif; border-radius: 4px; cursor: pointer; opacity: 0; transition: opacity .12s, background .12s; }
+.k-table:hover .grid > button, .k-table:focus-within .grid > button { opacity: 1; }
+.grid > button:hover { background: color-mix(in srgb, var(--accent) 35%, transparent); color: var(--fg); }
+.grid > .add-col { top: 0; right: 0; bottom: 20px; width: 16px; }
+.grid > .add-row { left: 0; right: 20px; bottom: 0; height: 16px; }
+.grid > .col-grip, .grid > .row-grip { background: color-mix(in srgb, var(--muted) 45%, Canvas); }
+.grid > .col-grip { top: -4px; width: 24px; height: 8px; transform: translateX(-50%); }
+.grid > .row-grip { left: -4px; width: 8px; height: 24px; transform: translateY(-50%); }
+.grid > .col-grip:hover, .grid > .row-grip:hover { background: var(--accent); }
+
 /* Tables and the rest of GitHub's look inside raw blocks */
 .view table { border-spacing: 0; border-collapse: collapse; display: block; width: max-content; max-width: 100%; overflow: auto; margin: 4px 0; }
 .view th, .view td { padding: 6px 13px; border: 1px solid var(--border); }
