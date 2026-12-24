@@ -131,8 +131,8 @@ fn attribute(text: &str) -> String {
 
 /// One top-level block of the Markdown editor: a UTF-16 range of whole lines and what it shows. Text kinds
 /// (`paragraph`, `heading`, `item`, `quote`, `callout`) carry their inline content as HTML after `prefix`, the
-/// source before it on the first line; `code`, `math`, `solveng` and `mermaid` carry their source; everything else
-/// is `raw`, shown rendered and edited as Markdown.
+/// source before it on the first line; `code`, `math`, `solveng` and `mermaid` carry their source; `table` its cells,
+/// header row first; everything else is `raw`, shown rendered and edited as Markdown.
 #[derive(Serialize, Default)]
 pub struct Block {
     start: usize,
@@ -159,6 +159,18 @@ pub struct Block {
     /// The closing fence of fenced code.
     #[serde(skip_serializing_if = "String::is_empty")]
     fence: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    rows: Vec<Vec<Cell>>,
+    /// The text alignment of each table column, empty for the default.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    align: Vec<&'static str>,
+}
+
+/// A table cell's source and its inline content as HTML.
+#[derive(Serialize)]
+struct Cell {
+    md: String,
+    html: String,
 }
 
 fn is_zero(n: &usize) -> bool {
@@ -228,6 +240,32 @@ fn alert_name(alert: comrak::nodes::AlertType) -> &'static str {
     }
 }
 
+fn alignment(alignment: &comrak::nodes::TableAlignment) -> &'static str {
+    use comrak::nodes::TableAlignment::*;
+    match alignment {
+        None => "",
+        Left => "left",
+        Center => "center",
+        Right => "right",
+    }
+}
+
+/// The cells of a table row's source, split at the pipes comrak splits at: those without a backslash before them.
+fn cells(row: &str) -> Vec<&str> {
+    let row = row.trim();
+    let row = row.strip_prefix('|').unwrap_or(row);
+    let mut cells = Vec::new();
+    let mut from = 0;
+    for (i, _) in row.match_indices('|').filter(|(i, _)| !row[..*i].ends_with('\\')) {
+        cells.push(row[from..i].trim());
+        from = i + 1;
+    }
+    if from < row.len() {
+        cells.push(row[from..].trim());
+    }
+    cells
+}
+
 type Node<'a> = &'a comrak::nodes::AstNode<'a>;
 
 struct Splitter<'t> {
@@ -256,6 +294,27 @@ impl<'t> Splitter<'t> {
             None => html,
         };
         self.push(start, end, Block { kind: "raw", html, ..Block::default() });
+    }
+
+    /// A table as its cells; one with more cells in a row than columns is raw, so the cells it hides aren't lost.
+    fn table(&mut self, node: Node, table: &comrak::nodes::NodeTable) {
+        let mut rows = Vec::new();
+        for row in node.children() {
+            let line = row.data().sourcepos.start.line;
+            let sources = cells(&self.lines.text[self.lines.start(line)..self.lines.end(line)]);
+            if sources.len() > table.num_columns {
+                return self.raw(node, None);
+            }
+            transform(row.descendants(), true);
+            let cell = |(i, cell): (usize, Node)| Cell {
+                md: sources.get(i).unwrap_or(&"").to_string(),
+                html: cell.children().map(|c| render(c, &self.options)).collect(),
+            };
+            rows.push(row.children().enumerate().map(cell).collect());
+        }
+        let (start, end) = self.range(node);
+        let align = table.alignments.iter().map(alignment).collect();
+        self.push(start, end, Block { kind: "table", rows, align, ..Block::default() });
     }
 
     /// The inline content of a paragraph or heading, without its own tag.
@@ -344,6 +403,7 @@ impl<'t> Splitter<'t> {
                     self.item(item, 0, ordered, wrap);
                 }
             }
+            NodeValue::Table(table) => self.table(node, &table),
             _ => self.raw(node, None),
         }
     }
@@ -546,7 +606,7 @@ mod tests {
         let units: Vec<u16> = text.encode_utf16().collect();
         let source = |b: &serde_json::Value| String::from_utf16(&units[b["start"].as_u64().unwrap() as usize..b["end"].as_u64().unwrap() as usize]).unwrap();
         let kinds: Vec<&str> = blocks.iter().map(|b| b["kind"].as_str().unwrap()).collect();
-        assert_eq!(kinds, ["heading", "paragraph", "item", "item", "item", "callout", "solveng", "raw", "hr", "math"]);
+        assert_eq!(kinds, ["heading", "paragraph", "item", "item", "item", "callout", "solveng", "table", "hr", "math"]);
         assert_eq!(source(&blocks[0]), "# Tïtle");
         assert_eq!(blocks[0]["prefix"], "# ");
         assert_eq!(source(&blocks[1]), "Some *text*\nwrapped $x^2$ \\*");
@@ -556,8 +616,26 @@ mod tests {
         assert_eq!(blocks[4]["ordered"], true);
         assert_eq!((blocks[5]["prefix"].as_str(), blocks[5]["alert"].as_str()), (Some("> [!TIP]\n> "), Some("tip")));
         assert_eq!((blocks[6]["code"].as_str(), blocks[6]["fence"].as_str()), (Some("U := 5 #V"), Some("```")));
-        assert!(blocks[7]["html"].as_str().unwrap().contains("<table"));
+        assert_eq!(blocks[7]["rows"], serde_json::json!([[{ "md": "a", "html": "a" }], [{ "md": "1", "html": "1" }]]));
         assert_eq!(blocks[9]["code"], "x");
+    }
+
+    #[test]
+    fn tables_carry_their_cells() {
+        let text = "Intro\n| **a** | b \\| c | `x\\|y` |\n|:--|:-:|--:|\n| $x^2$ |\n 1 | 2 | 3\n\n|  |  |\n| --- | --- |\n|  |  |\n";
+        let blocks = parsed(text);
+        let kinds: Vec<&str> = blocks.iter().map(|b| b["kind"].as_str().unwrap()).collect();
+        assert_eq!(kinds, ["paragraph", "table", "table"]);
+        let column = |row: usize, field: &str| -> Vec<&str> { blocks[1]["rows"][row].as_array().unwrap().iter().map(|c| c[field].as_str().unwrap()).collect() };
+        assert_eq!(blocks[1]["align"], serde_json::json!(["left", "center", "right"]));
+        assert_eq!(column(0, "md"), ["**a**", "b \\| c", "`x\\|y`"]);
+        assert_eq!(column(0, "html"), ["<strong>a</strong>", "b | c", "<code>x|y</code>"]);
+        assert_eq!(column(1, "md"), ["$x^2$", "", ""]);
+        assert!(column(1, "html")[0].contains("data-tex=\"x^2\""));
+        assert_eq!(column(2, "md"), ["1", "2", "3"]);
+        assert_eq!(blocks[2]["rows"].as_array().unwrap().len(), 2);
+        // Cells beyond the columns don't show, so editing must not drop them.
+        assert_eq!(parsed("| a |\n|---|\n| 1 | 2 |\n")[0]["kind"], "raw");
     }
 
     #[test]
