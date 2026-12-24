@@ -64,6 +64,15 @@ final class MarkdownEditorTests: XCTestCase {
             ($0 as? String)?.contains("changed") == true
         }
         XCTAssertEqual(last as? String, "|Last line, changed.")
+
+        // Links dropped from a web page come with its styles, which don't belong in the file.
+        _ = try await editor.view.evaluateJavaScript("""
+            const p = [...document.querySelectorAll('.k-paragraph .t')].at(-1);
+            p.insertAdjacentHTML('beforeend', '<a href="https://x.y" class="c" style="color: red">z</a>');
+            p.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertFromDrop' })); true
+            """)
+        _ = try await evaluate(editor.view, "1") { _ in workspace.text.contains("x.y") }
+        XCTAssertTrue(workspace.text.hasSuffix("changed.[z](https://x.y)\n"), workspace.text)
     }
 
     func testEditsTables() async throws {
