@@ -72,7 +72,8 @@ window.ed = (() => {
     const forced = pendingFocus;
     const focus = forced ?? saveFocus();
     pendingFocus = null;
-    const key = b => `${b.kind}\u0000${b.src}`;
+    // A stale block's elements don't show its source yet.
+    const key = b => `${b.stale ? '' : b.kind}\u0000${b.src}`;
     const pool = new Map();
     for (const b of blocks) {
       if (!pool.has(key(b))) pool.set(key(b), []);
@@ -147,7 +148,8 @@ window.ed = (() => {
     else if (b.kind === 'hr') {
       el.append(element('hr'));
       el.tabIndex = 0;
-    } else buildSource(b);
+    } else if (b.kind === 'table') buildTable(b);
+    else buildSource(b);
   }
 
   function buildText(b) {
@@ -230,6 +232,247 @@ window.ed = (() => {
     el.append(box);
     el.tabIndex = 0;
   }
+
+  // MARK: - Tables
+
+  /// Rows keep their source lines, so an edit rewrites only the rows it touches; a table whose pipes line up is
+  /// written that way again. The first row is the header.
+  function buildTable(b) {
+    const lines = b.src ? b.src.split(/\r?\n/) : null;
+    b.eol = b.src.includes('\r\n') ? '\r\n' : '\n';
+    b.align = [...b.align];
+    b.rows = b.rows.map((cells, r) => ({ cells: cells.map(makeCell), src: lines ? lines[r && r + 1] : null }));
+    b.header = b.rows[0];
+    b.delimiter = lines ? lines[1] : null;
+    b.touched = !lines;
+    b.padded = !lines || lines.every(l => pipes(l) === pipes(lines[0]));
+    // Pipes further apart than the cells need move on the first edit, with every row.
+    b.widths = lines && b.padded && pipes(formatRow(b, b.header, columnWidths(b))) === pipes(lines[0]) ? String(columnWidths(b)) : null;
+
+    const box = element('div', 'grid');
+    const button = (cls, title, label = '') => {
+      const el = element('button', cls, { title, tabindex: '-1' });
+      el.textContent = label;
+      return el;
+    };
+    const scroller = element('div', 'scroll');
+    b.table = element('table');
+    b.colGrip = button('col-grip', 'Column options');
+    b.rowGrip = button('row-grip', 'Row options');
+    b.colGrip.hidden = b.rowGrip.hidden = true;
+    scroller.append(b.table);
+    box.append(scroller, b.colGrip, b.rowGrip, button('add-col', 'Add a column', '+'), button('add-row', 'Add a row', '+'));
+    box.addEventListener('mouseover', e => placeGrips(b, e.target.closest('th, td')));
+    box.addEventListener('focusin', e => placeGrips(b, e.target.closest('th, td')));
+    b.el.append(box);
+    b.el.tabIndex = 0;
+    layoutTable(b);
+  }
+
+  function makeCell({ md = '', html = '' } = {}) {
+    const el = element('div', 't cell', { contenteditable: 'true' });
+    el.innerHTML = html;
+    return { md, html: el.innerHTML, el };
+  }
+
+  const copyCell = c => makeCell({ md: c.md, html: c.el.innerHTML });
+
+  function layoutTable(b) {
+    b.table.replaceChildren(...b.rows.map((row, r) => {
+      const tr = element('tr');
+      tr.append(...row.cells.map((cell, c) => {
+        const td = element(r ? 'td' : 'th');
+        td.style.textAlign = b.align[c];
+        td.append(cell.el);
+        return td;
+      }));
+      return tr;
+    }));
+  }
+
+  /// The grips sit at the edges of the row and column last pointed at, or typed in.
+  function placeGrips(b, td) {
+    if (!td || menuState) return;
+    b.at = { row: td.parentElement.rowIndex, col: td.cellIndex };
+    const box = td.closest('.grid').getBoundingClientRect(), rect = td.getBoundingClientRect();
+    b.colGrip.style.left = `${Math.min(Math.max(rect.left + rect.width / 2 - box.left, 12), box.width - 12)}px`;
+    b.rowGrip.style.top = `${rect.top + rect.height / 2 - box.top}px`;
+    b.colGrip.hidden = b.rowGrip.hidden = false;
+  }
+
+  const cellAt = node => (node?.nodeType === Node.ELEMENT_NODE ? node : node?.parentElement)?.closest('.cell');
+
+  function positionOf(el) {
+    const td = el.parentElement;
+    return { row: td.parentElement.rowIndex, col: td.cellIndex };
+  }
+
+  function focusCell(b, row, col, where = 'end') {
+    const cells = b.rows[Math.min(row, b.rows.length - 1)].cells;
+    const { el } = cells[Math.min(col, cells.length - 1)];
+    setCaret(el, where === 'end' ? length(el) : where === 'start' ? 0 : Math.min(where, length(el)));
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  /// Changes a table's rows or columns: `change` gets the list of rows, or each row's cells and the alignments, with
+  /// functions making and copying an entry.
+  function changeLines(b, axis, change, row, col) {
+    snapshot(true);
+    if (axis === 'row') {
+      change(b.rows, () => emptyRow(b), r => ({ cells: r.cells.map(copyCell), src: null }));
+    } else {
+      b.rows.forEach(r => {
+        change(r.cells, makeCell, copyCell);
+        r.src = null;
+      });
+      change(b.align, () => '', a => a);
+      b.delimiter = null;
+    }
+    tableChanged(b, row, col);
+  }
+
+  const emptyRow = b => ({ cells: b.align.map(() => makeCell()), src: null });
+
+  function tableChanged(b, row, col) {
+    b.touched = true;
+    layoutTable(b);
+    serialize(b);
+    flush();
+    focusCell(b, row, col);
+  }
+
+  const insertRow = (b, at, col = 0) => changeLines(b, 'row', (list, make) => list.splice(at, 0, make()), at, col);
+
+  function alignColumn(b, col, align) {
+    snapshot(true);
+    b.align[col] = align;
+    b.delimiter = null;
+    b.rows.forEach(r => { r.cells[col].el.parentElement.style.textAlign = align; });
+    if (b.padded) b.widths = null;
+    b.touched = true;
+    serialize(b);
+    flush();
+  }
+
+  function lineMenu(b, axis, rect) {
+    const { row, col } = b.at;
+    const isRow = axis === 'row';
+    const at = isRow ? row : col;
+    const last = (isRow ? b.rows.length : b.align.length) - 1;
+    const words = isRow ? ['above', 'below', 'up', 'down'] : ['left', 'right', 'left', 'right'];
+    const arrows = isRow ? ['↑', '↓'] : ['←', '→'];
+    const run = (change, to) => () => changeLines(b, axis, change, isRow ? to : row, isRow ? col : to);
+    const insert = i => run((list, make) => list.splice(i, 0, make()), i);
+    const shift = to => run(list => list.splice(to, 0, ...list.splice(at, 1)), to);
+    const align = (side, icon) => {
+      const on = b.align[col] === side;
+      return { title: `Align ${side}`, icon, hint: on ? 'Pick again to reset' : '', run: () => alignColumn(b, col, on ? '' : side) };
+    };
+    const items = [
+      { title: `Insert ${words[0]}`, icon: '+', run: insert(at) },
+      { title: `Insert ${words[1]}`, icon: '+', run: insert(at + 1) },
+      { title: 'Duplicate', icon: '⧉', run: run((list, make, copy) => list.splice(at + 1, 0, copy(list[at])), at + 1) },
+      { title: `Delete ${isRow ? 'row' : 'column'}`, icon: '🗑', run: last ? run(list => list.splice(at, 1), at) : () => remove(b) },
+      at > 0 && { title: `Move ${words[2]}`, icon: arrows[0], run: shift(at - 1) },
+      at < last && { title: `Move ${words[3]}`, icon: arrows[1], run: shift(at + 1) },
+      ...(isRow ? [] : [align('left', '⇤'), align('center', '↔'), align('right', '⇥')]),
+    ].filter(Boolean);
+    focusCell(b, row, col);
+    b.rows.forEach((r, i) => r.cells.forEach((c, j) => c.el.parentElement.classList.toggle('picked', (isRow ? i : j) === at)));
+    openMenu(items, rect, c => c.run());
+  }
+
+  /// Spreadsheet cells pasted from a cell on, growing the table to fit.
+  function pasteCells(b, el, lines) {
+    const { row, col } = positionOf(el);
+    const columns = col + Math.max(...lines.map(l => l.length));
+    snapshot(true);
+    if (columns > b.align.length) {
+      while (b.align.length < columns) b.align.push('');
+      b.delimiter = null;
+      b.rows.forEach(r => {
+        while (r.cells.length < columns) r.cells.push(makeCell());
+        r.src = null;
+      });
+    }
+    while (b.rows.length < row + lines.length) b.rows.push(emptyRow(b));
+    lines.forEach((line, r) => line.forEach((text, c) => { b.rows[row + r].cells[col + c].el.innerHTML = breaks(text); }));
+    tableChanged(b, row + lines.length - 1, col + lines.at(-1).length - 1);
+  }
+
+  const breaks = text => escapeHTML(text).replace(/\n/g, '<br>');
+
+  /// The cells in copied spreadsheet text: tabs between columns, quotes around cells with line breaks.
+  function spreadsheet(plain, html) {
+    const text = plain.replace(/\r\n?/g, '\n').replace(/\n$/, '');
+    const lines = [[]];
+    for (const [, quoted, bare, end] of text.matchAll(/(?:"((?:[^"]|"")*)"(?=[\t\n]|$)|([^\t\n]*))(\t|\n|$)/g)) {
+      lines.at(-1).push(quoted?.replace(/""/g, '"') ?? bare);
+      if (end === '\n') lines.push([]);
+      else if (!end) break;
+    }
+    const table = /<table/i.test(html) || (lines[0].length > 1 && lines.every(l => l.length === lines[0].length));
+    return table && (lines.length > 1 || lines[0].length > 1) ? lines : null;
+  }
+
+  // Columns a string takes in a monospaced font.
+  const width = s => [...s].reduce((n, c) => n + (/[\p{Mn}\u200d\ufe0f]/u.test(c) ? 0
+    : /[\p{Emoji_Presentation}\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe6f\uff00-\uff60]/u.test(c) ? 2 : 1), 0);
+  const pipes = line => [...line.matchAll(/(?<!\\)\|/g)].map(m => width(line.slice(0, m.index))).join();
+  const columnWidths = b => b.align.map((_, c) => Math.max(3, ...b.rows.map(r => width(r.cells[c].md))));
+
+  function formatRow(b, row, widths) {
+    const cells = row.cells.map(({ md }, c) => {
+      const space = Math.max(0, (widths?.[c] ?? 0) - width(md));
+      const before = b.align[c] === 'right' ? space : b.align[c] === 'center' ? space >> 1 : 0;
+      return ' '.repeat(before) + md + ' '.repeat(space - before);
+    });
+    return `| ${cells.join(' | ')} |`;
+  }
+
+  function serializeTable(b) {
+    for (const row of b.rows) {
+      for (const cell of row.cells) {
+        const html = cell.el.innerHTML;
+        if (html === cell.html) continue;
+        cell.html = html;
+        const md = cellMarkdown(cell.el);
+        if (md === cell.md) continue;
+        cell.md = md;
+        row.src = null;
+        b.touched = true;
+      }
+    }
+    if (!b.touched) return;
+    b.touched = false;
+    // A row that became the header needs all its cells.
+    if (b.rows[0] !== b.header) b.rows[0].src = null;
+    b.header = b.rows[0];
+    const widths = b.padded ? columnWidths(b) : null;
+    if (widths && String(widths) !== b.widths) {
+      b.widths = String(widths);
+      b.rows.forEach(r => { r.src = null; });
+      b.delimiter = null;
+    }
+    b.rows.forEach(r => { r.src ??= formatRow(b, r, widths); });
+    b.delimiter ??= `| ${b.align.map((a, c) => {
+      const line = '-'.repeat((widths?.[c] ?? 3) - 2);
+      return (a === 'left' || a === 'center' ? ':' : '-') + line + (a === 'right' || a === 'center' ? ':' : '-');
+    }).join(' | ')} |`;
+    b.src = [b.rows[0].src, b.delimiter, ...b.rows.slice(1).map(r => r.src)].join(b.eol);
+  }
+
+  let inCell = false;
+
+  /// A cell's Markdown is one line: line breaks are `<br>`, pipes are escaped.
+  function cellMarkdown(el) {
+    inCell = true;
+    const md = inline(el).replace(/\n+$/, '').trim();
+    inCell = false;
+    return md.replace(/(\\*)\n/g, (_, slashes) => slashes + (slashes.length % 2 ? '\\' : '') + '<br>').replace(/\|/g, '\\|');
+  }
+
+  // MARK: - Source blocks
 
   function setSource(b, code) {
     b.srcEl.textContent = code;
@@ -397,6 +640,7 @@ window.ed = (() => {
         out += escapeText(n.data, prev, next);
         return;
       }
+      if (n.nodeType === Node.COMMENT_NODE) out += `<!--${n.data}-->`;
       if (n.nodeType !== Node.ELEMENT_NODE) return;
       out += element_md(n, i === nodes.length - 1);
     });
@@ -410,19 +654,29 @@ window.ed = (() => {
 
   function element_md(n, last) {
     const tag = n.localName;
+    const attributes = () => [...n.attributes].map(a => ` ${a.name}="${a.value.replace(/"/g, '&quot;')}"`).join('');
     if (n.matches('.tw-math')) {
-      const tex = n.dataset.tex ?? '';
+      let tex = n.dataset.tex ?? '';
+      // Parsers disagree on `\\|` in a table, so TeX's double bar is spelled out there.
+      if (inCell) tex = tex.replace(/(?<!\\)((?:\\\\)*)\\\|(?=([a-z])?)/gi, (_, lead, letter) => `${lead}\\Vert${letter ? ' ' : ''}`);
       return n.hasAttribute('data-display') ? `$$${tex}$$` : `$${tex}$`;
     }
     if (n.dataset.md != null) return n.dataset.md;
     if (n.hasAttribute('data-escaped-char')) return '\\' + n.textContent;
+    // Attributes Markdown can't write, and elements in code, stay HTML.
+    const known = { a: ['href', 'title'], img: ['src', 'alt', 'title'] }[tag];
+    if (known ? [...n.attributes].some(a => !known.includes(a.name)) : tag === 'code' && n.firstElementChild) {
+      return tag === 'img' ? `<img${attributes()}>` : `<${tag}${attributes()}>${inline(n)}</${tag}>`;
+    }
     switch (tag) {
       case 'strong': case 'b': return wrap('**', inline(n));
       case 'em': case 'i': return wrap('*', inline(n));
       case 'del': case 's': case 'strike': return wrap('~~', inline(n));
       case 'code': {
-        const t = n.textContent.replace(/​/g, '');
+        const t = n.textContent.replace(/​/g, '').replace(/\n/g, inCell ? ' ' : '\n');
         if (!t) return '';
+        // A code span can't hold `\|` in a table; character references can.
+        if (inCell && t.includes('\\|')) return `<code>${t.replace(/[^\w\s]/gu, c => `&#${c.codePointAt(0)};`)}</code>`;
         const run = Math.max(0, ...(t.match(/`+/g) ?? []).map(r => r.length)) + 1;
         const fence = '`'.repeat(run);
         const pad = t.startsWith('`') || t.endsWith('`') ? ' ' : '';
@@ -441,14 +695,11 @@ window.ed = (() => {
         const title = n.getAttribute('title');
         return `![${n.getAttribute('alt') ?? ''}](${/[\s()]/.test(src) ? `<${src}>` : src}${title ? ` "${title}"` : ''})`;
       }
-      case 'br': return last ? '' : '\\\n';
+      case 'br': return inCell ? '\n' : last ? '' : '\\\n';
       case 'span': case 'font': return inline(n);
       case 'div': case 'p': return (n.previousSibling ? '\n' : '') + inline(n);
       case 'input': return '';
-      default: {
-        const attrs = [...n.attributes].map(a => ` ${a.name}="${a.value.replace(/"/g, '&quot;')}"`).join('');
-        return `<${tag}${attrs}>${inline(n)}</${tag}>`;
-      }
+      default: return `<${tag}${attributes()}>${inline(n)}</${tag}>`;
     }
   }
 
@@ -463,6 +714,7 @@ window.ed = (() => {
 
   function serialize(b) {
     if (b.kind === 'hr') return;
+    if (b.kind === 'table') return serializeTable(b);
     if (isText(b)) {
       const lines = inline(b.body).replace(/\n+$/, '').split('\n').map(escapeLineStart);
       switch (b.kind) {
@@ -669,14 +921,16 @@ window.ed = (() => {
   function saveFocus() {
     const b = blocks.find(x => x.el.contains(document.activeElement));
     if (!b) return null;
-    const el = editable(b);
-    return { index: blocks.indexOf(b), offset: el ? caretOffset(el) : null };
+    const cell = cellAt(document.activeElement);
+    const el = cell ?? editable(b);
+    return { index: blocks.indexOf(b), offset: el ? caretOffset(el) : null, ...(cell ? positionOf(cell) : {}) };
   }
 
   function restoreFocus(focus) {
     const b = blocks[Math.min(focus.index, blocks.length - 1)];
     if (!b) return;
     if (isText(b)) setCaret(b.body, Math.min(focus.offset ?? 0, length(b.body)));
+    else if (b.kind === 'table' && focus.row != null) focusCell(b, focus.row, focus.col, focus.offset ?? 'end');
     else b.el.focus({ preventScroll: true });
   }
 
@@ -684,11 +938,14 @@ window.ed = (() => {
     if (!b) return;
     if (isText(b)) setCaret(b.body, where === 'start' ? 0 : typeof where === 'number' ? where : length(b.body));
     else if (b.el.classList.contains('editing-always')) setCaret(b.srcEl, where === 'start' ? 0 : sourceText(b).length);
-    else {
-      stopEditing();
-      b.el.focus({ preventScroll: true });
-      scrollIntoViewIfNeeded(b.el);
-    }
+    else if (b.kind === 'table') focusCell(b, ...(where === 'start' ? [0, 0] : [Infinity, Infinity]), where);
+    else selectBlock(b);
+  }
+
+  function selectBlock(b) {
+    stopEditing();
+    b.el.focus({ preventScroll: true });
+    scrollIntoViewIfNeeded(b.el);
   }
 
   // MARK: - Source editing
@@ -746,6 +1003,7 @@ window.ed = (() => {
     if (isText(fresh)) setCaret(fresh.body, caret ?? 0);
     else if (fresh.kind === 'code') setCaret(fresh.srcEl, 0);
     else if (fresh.kind === 'hr') focusAfter(fresh);
+    else if (fresh.kind === 'table') focusCell(fresh, 0, 0);
     else startEditing(fresh, 'end');
     if (fresh.srcEl) requestRender(fresh);
     return fresh;
@@ -841,12 +1099,14 @@ window.ed = (() => {
       setCaret(prev.body, at);
     } else if (length(b.body) === 0) {
       remove(b, 'previous');
-    } else focusBlock(prev);
+    } else if (prev.kind === 'table') selectBlock(prev);
+    else focusBlock(prev);
   }
 
   function deleteAtEnd(b) {
     const next = blocks[blocks.indexOf(b) + 1];
     if (!next) return;
+    if (next.kind === 'table') return selectBlock(next);
     if (!isText(next)) return focusBlock(next);
     snapshot(true);
     const at = length(b.body);
@@ -903,7 +1163,8 @@ window.ed = (() => {
     snapshot(true);
     const copy = { kind: b.kind, src: b.src, gap: '\n\n', prefix: b.prefix, level: b.level, depth: b.depth, ordered: b.ordered,
                    checked: b.checked, alert: b.alert, lang: b.lang, code: b.srcEl ? sourceText(b) : b.code, fence: b.fence,
-                   html: isText(b) ? textHTML(b) : b.view?.innerHTML ?? '' };
+                   html: isText(b) ? textHTML(b) : b.view?.innerHTML ?? '',
+                   rows: b.rows?.map(r => r.cells.map(c => ({ md: c.md, html: c.el.innerHTML }))), align: b.align };
     build(copy);
     insertAfter(b, copy);
     renumber();
@@ -1058,7 +1319,8 @@ window.ed = (() => {
 
   function format(command) {
     const b = blockOf(getSelection().anchorNode);
-    if (!isText(b)) return;
+    const field = cellAt(getSelection().anchorNode) ?? b?.body;
+    if (!field) return;
     if (command === 'code') wrapSelection('code');
     else if (command === 'strike') document.execCommand('strikeThrough');
     else if (command === 'link') {
@@ -1068,7 +1330,7 @@ window.ed = (() => {
       else if (!sel.isCollapsed) {
         const range = sel.getRangeAt(0).cloneRange();
         ask(range.getBoundingClientRect(), '', 'Paste or type a link', url => {
-          b.body.focus({ preventScroll: true });
+          field.focus({ preventScroll: true });
           sel.removeAllRanges();
           sel.addRange(range);
           if (url) document.execCommand('createLink', false, url);
@@ -1128,6 +1390,7 @@ window.ed = (() => {
   function closeMenu() {
     menuState = null;
     menu.hidden = true;
+    root.querySelectorAll('.picked').forEach(td => td.classList.remove('picked'));
   }
 
   function filtered() {
@@ -1274,10 +1537,8 @@ window.ed = (() => {
         return fresh;
       }
       case 'table': {
-        const fresh = convert(b, 'raw');
-        setSource(fresh, '| Column | Column |\n| --- | --- |\n|  |  |');
-        fresh.before = '';
-        stopEditing();
+        const fresh = convert(b, 'table', { rows: [[{}, {}], [{}, {}], [{}, {}]], align: ['', ''] });
+        ensureTrailingBlock();
         return fresh;
       }
       case 'divider': return convert(b, 'hr');
@@ -1291,7 +1552,7 @@ window.ed = (() => {
     const items = [
       { id: 'duplicate', title: 'Duplicate', icon: '⧉' },
       { id: 'delete', title: 'Delete', icon: '🗑' },
-      ...turn.map((c, i) => ({ ...c, divider: i === 0 })),
+      ...(b.kind === 'table' ? [] : turn.map((c, i) => ({ ...c, divider: i === 0 }))),
     ];
     openMenu(items, rect, c => apply(b, c.id));
   }
@@ -1308,23 +1569,24 @@ window.ed = (() => {
       return host({ type: e.shiftKey ? 'redo' : 'undo' });
     }
     if (isText(b) && e.target === b.body) return textKey(e, b, mod);
+    if (e.target === cellAt(e.target)) return cellKey(e, b, e.target, mod);
     if (b.srcEl && e.target === b.srcEl) return sourceKey(e, b, mod);
     if (e.target === b.el) return blockKey(e, b);
   });
 
+  function formatKey(e, mod) {
+    if (!mod || e.altKey) return false;
+    const key = e.key.toLowerCase();
+    const command = e.shiftKey ? { x: 'strike' }[key] : { b: 'bold', i: 'italic', e: 'code', k: 'link', u: 'strike' }[key];
+    if (!command) return false;
+    e.preventDefault();
+    format(command);
+    return true;
+  }
+
   function textKey(e, b, mod) {
     const body = b.body;
-    if (mod && !e.shiftKey && !e.altKey) {
-      const command = { b: 'bold', i: 'italic', e: 'code', k: 'link', u: 'underline' }[e.key.toLowerCase()];
-      if (command) {
-        e.preventDefault();
-        return format(command === 'underline' ? 'strike' : command);
-      }
-    }
-    if (mod && e.shiftKey && e.key.toLowerCase() === 'x') {
-      e.preventDefault();
-      return format('strike');
-    }
+    if (formatKey(e, mod)) return;
     if (e.key === 'Enter' && !e.isComposing) {
       e.preventDefault();
       if (e.shiftKey) {
@@ -1356,10 +1618,8 @@ window.ed = (() => {
       return;
     }
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && collapsed && !e.shiftKey && !mod) {
-      const rect = caretRect();
-      const box = body.getBoundingClientRect();
-      const line = parseFloat(getComputedStyle(body).lineHeight) || 24;
-      if (rect && (e.key === 'ArrowUp' ? rect.top - box.top < line * 0.8 : box.bottom - rect.bottom < line * 0.8)) {
+      const rect = caretAtEdge(body, e.key === 'ArrowUp');
+      if (rect) {
         const target = blocks[blocks.indexOf(b) + (e.key === 'ArrowUp' ? -1 : 1)];
         if (target) {
           e.preventDefault();
@@ -1384,18 +1644,83 @@ window.ed = (() => {
     }
   }
 
+  /// The caret's rectangle when it's on the first or last line of `el`.
+  function caretAtEdge(el, first) {
+    const rect = caretRect();
+    const box = el.getBoundingClientRect();
+    const line = parseFloat(getComputedStyle(el).lineHeight) || 24;
+    return rect && (first ? rect.top - box.top < line * 0.8 : box.bottom - rect.bottom < line * 0.8) ? rect : null;
+  }
+
   function moveVertically(target, x, up) {
+    if (target.kind === 'table') {
+      const cells = target.rows.at(up ? -1 : 0).cells;
+      return moveInto((cells.find(c => c.el.getBoundingClientRect().right > x) ?? cells.at(-1)).el, x, up);
+    }
     if (!isText(target)) return focusBlock(target, up ? 'end' : 'start');
-    const box = target.body.getBoundingClientRect();
-    const y = up ? box.bottom - 4 : box.top + 4;
+    moveInto(target.body, x, up);
+  }
+
+  /// Puts the caret in the last or first line of `el`, at `x`.
+  function moveInto(el, x, up) {
+    const box = el.getBoundingClientRect();
+    const y = up ? box.bottom - 8 : box.top + 8;
     const pos = document.caretRangeFromPoint?.(Math.min(Math.max(x, box.left + 1), box.right - 1), y);
-    if (pos && target.body.contains(pos.startContainer)) {
-      target.body.focus({ preventScroll: true });
-      const sel = getSelection();
-      sel.removeAllRanges();
-      sel.addRange(pos);
-      scrollIntoViewIfNeeded(target.body);
-    } else focusBlock(target, up ? 'end' : 'start');
+    if (!pos || !el.contains(pos.startContainer)) return setCaret(el, up ? length(el) : 0);
+    el.focus({ preventScroll: true });
+    const sel = getSelection();
+    sel.removeAllRanges();
+    sel.addRange(pos);
+    scrollIntoViewIfNeeded(el);
+  }
+
+  /// Tab and the arrows move between cells; Enter moves down, adds a row after the last one and leaves an empty one.
+  function cellKey(e, b, el, mod) {
+    if (formatKey(e, mod)) return;
+    const { row, col } = positionOf(el);
+    const lastRow = b.rows.length - 1, lastCol = b.align.length - 1;
+    const index = blocks.indexOf(b);
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      return selectBlock(b);
+    }
+    if (e.key === 'Enter' && !e.isComposing) {
+      e.preventDefault();
+      if (mod) return focusAfter(b);
+      if (e.shiftKey) return document.execCommand('insertLineBreak');
+      if (row < lastRow) return focusCell(b, row + 1, col);
+      if (row === 0 || b.rows[row].cells.some(c => c.md)) return insertRow(b, row + 1, col);
+      changeLines(b, 'row', list => list.pop(), row - 1, col);
+      return focusAfter(b);
+    }
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      if (e.shiftKey) return col ? focusCell(b, row, col - 1) : row ? focusCell(b, row - 1, lastCol) : undefined;
+      return col < lastCol ? focusCell(b, row, col + 1) : row < lastRow ? focusCell(b, row + 1, 0) : insertRow(b, row + 1);
+    }
+    if (mod || e.altKey || e.shiftKey || !getSelection().isCollapsed) return;
+    if (e.key === 'Backspace' && b.rows.every(r => r.cells.every(c => !c.md))) {
+      e.preventDefault();
+      return convert(b, 'paragraph');
+    }
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      const up = e.key === 'ArrowUp';
+      const rect = caretAtEdge(el, up);
+      if (!rect) return;
+      e.preventDefault();
+      const next = b.rows[row + (up ? -1 : 1)];
+      if (next) return moveInto(next.cells[col].el, rect.left, up);
+      const target = blocks[index + (up ? -1 : 1)];
+      if (target) moveVertically(target, rect.left, up);
+    } else if (e.key === 'ArrowLeft' && caretOffset(el) === 0) {
+      e.preventDefault();
+      if (col || row) focusCell(b, col ? row : row - 1, col ? col - 1 : lastCol);
+      else focusBlock(blocks[index - 1], 'end');
+    } else if (e.key === 'ArrowRight' && caretOffset(el) === length(el)) {
+      e.preventDefault();
+      if (col < lastCol || row < lastRow) focusCell(b, col < lastCol ? row : row + 1, col < lastCol ? col + 1 : 0, 'start');
+      else focusBlock(blocks[index + 1], 'start');
+    }
   }
 
   function sourceKey(e, b, mod) {
@@ -1468,6 +1793,7 @@ window.ed = (() => {
     if (e.key === 'Enter') {
       e.preventDefault();
       if (b.srcEl) return startEditing(b);
+      if (b.kind === 'table') return focusCell(b, 0, 0);
       return focusAfter(b);
     }
     if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') {
@@ -1498,6 +1824,11 @@ window.ed = (() => {
   root.addEventListener('input', e => {
     const b = blockOf(e.target);
     if (!b) return;
+    // WebKit styles links and images dropped from a page, which would keep them from being Markdown.
+    if (e.inputType === 'insertFromDrop') {
+      e.target.querySelectorAll('a[href][style], img[style]').forEach(n => n.getAttributeNames()
+        .filter(name => !['href', 'title', 'src', 'alt'].includes(name)).forEach(name => n.removeAttribute(name)));
+    }
     if (isText(b) && e.target === b.body) {
       if (b.body.innerHTML === '<br>') b.body.innerHTML = '';
       if (e.inputType === 'insertText' && e.data === ' ' && blockShortcut(b)) return;
@@ -1509,6 +1840,11 @@ window.ed = (() => {
       if (e.inputType === 'insertText' && e.data && '*_`~$)'.includes(e.data)) inlineShortcut(b);
       changed(b);
       return;
+    }
+    if (e.target === cellAt(e.target)) {
+      if (e.target.innerHTML === '<br>') e.target.innerHTML = '';
+      if (e.inputType === 'insertText' && e.data && '*_`~$)'.includes(e.data)) inlineShortcut(b);
+      return changed(b);
     }
     if (b.srcEl && e.target === b.srcEl) return sourceInput(b);
     if (b.langEl && e.target === b.langEl) {
@@ -1545,6 +1881,10 @@ window.ed = (() => {
     }
   });
 
+  document.addEventListener('mousedown', e => {
+    if (menuState && !menu.contains(e.target)) closeMenu();
+  }, true);
+
   root.addEventListener('mousedown', e => {
     const b = blockOf(e.target);
     if (!b) return;
@@ -1568,7 +1908,7 @@ window.ed = (() => {
       return cycleAlert(b);
     }
     const math = e.target.closest('.tw-math');
-    if (math && isText(b)) {
+    if (math && (isText(b) || b.kind === 'table')) {
       e.preventDefault();
       return editMath(b, math);
     }
@@ -1580,6 +1920,11 @@ window.ed = (() => {
       e.preventDefault();
       b.el.focus();
     }
+    if (e.target.closest('.grid') && !cellAt(e.target)) {
+      e.preventDefault();
+      const cell = e.target.closest('th, td')?.firstChild;
+      if (cell) setCaret(cell, length(cell));
+    }
   });
 
   root.addEventListener('click', e => {
@@ -1587,6 +1932,13 @@ window.ed = (() => {
     if (grip) {
       const b = blockOf(grip);
       return blockMenu(b, grip.getBoundingClientRect());
+    }
+    const button = e.target.closest('.grid > button');
+    if (button) {
+      const b = blockOf(button);
+      if (button.matches('.add-row')) return insertRow(b, b.rows.length);
+      if (button.matches('.add-col')) return changeLines(b, 'col', (list, make) => list.push(make()), 0, b.align.length);
+      return lineMenu(b, button.matches('.row-grip') ? 'row' : 'col', button.getBoundingClientRect());
     }
     const link = e.target.closest('a[href]');
     if (link && (e.metaKey || !link.closest('[contenteditable="true"]'))) {
@@ -1691,11 +2043,20 @@ window.ed = (() => {
     const b = blockOf(e.target);
     if (!b) return;
     const data = e.clipboardData;
-    if ([...data.items].some(i => i.kind === 'file' && i.type.startsWith('image/'))) {
+    const plain = data.getData('text/plain'), html = data.getData('text/html');
+    const image = [...data.items].some(i => i.kind === 'file' && i.type.startsWith('image/'));
+    const cell = cellAt(e.target);
+    // Spreadsheets also put a picture of the cells on the clipboard.
+    if (cell && (!image || (plain && /<table/i.test(html)))) {
+      e.preventDefault();
+      const cells = spreadsheet(plain, html);
+      if (cells) return pasteCells(b, cell, cells);
+      return document.execCommand('insertHTML', false, breaks(plain.trim()));
+    }
+    if (image) {
       e.preventDefault();
       return host({ type: 'pasteImage' });
     }
-    const plain = data.getData('text/plain');
     if (b.srcEl && e.target === b.srcEl) {
       e.preventDefault();
       return insertPlain(b, plain);
@@ -1711,6 +2072,8 @@ window.ed = (() => {
 
   /// Pasted lines are Markdown: they go into the file at the caret and the host parses them into blocks.
   function insertMarkdown(markdown, b = blockOf(getSelection().anchorNode)) {
+    const cell = cellAt(getSelection().anchorNode);
+    if (cell) return insertInCell(markdown, b, cell);
     if (!isText(b)) return;
     snapshot(true);
     const rest = element('div');
@@ -1729,7 +2092,23 @@ window.ed = (() => {
       start += b.gap.length;
     }
     b.src = head + markdown + inline(rest);
+    b.stale = true;
     pendingFocus = { offsetInText: start + head.length + markdown.length };
+    flush(true);
+  }
+
+  function insertInCell(markdown, b, el) {
+    snapshot(true);
+    const range = getSelection().getRangeAt(0);
+    range.deleteContents();
+    // Code can't hold an image, so it goes after it.
+    const at = range.startContainer;
+    const code = (at.nodeType === Node.ELEMENT_NODE ? at : at.parentElement).closest('.cell code');
+    if (code) range.setStartAfter(code);
+    pendingFocus = { index: blocks.indexOf(b), offset: caretOffset(el, range.startContainer, range.startOffset) + 1, ...positionOf(el) };
+    range.insertNode(element('span', '', { 'data-md': markdown.trim() }));
+    serialize(b);
+    b.stale = true;
     flush(true);
   }
 
