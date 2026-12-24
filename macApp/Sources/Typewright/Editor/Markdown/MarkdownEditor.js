@@ -640,6 +640,7 @@ window.ed = (() => {
         out += escapeText(n.data, prev, next);
         return;
       }
+      if (n.nodeType === Node.COMMENT_NODE) out += `<!--${n.data}-->`;
       if (n.nodeType !== Node.ELEMENT_NODE) return;
       out += element_md(n, i === nodes.length - 1);
     });
@@ -653,10 +654,11 @@ window.ed = (() => {
 
   function element_md(n, last) {
     const tag = n.localName;
+    const attributes = () => [...n.attributes].map(a => ` ${a.name}="${a.value.replace(/"/g, '&quot;')}"`).join('');
     if (n.matches('.tw-math')) {
       let tex = n.dataset.tex ?? '';
       // Parsers disagree on `\\|` in a table, so TeX's double bar is spelled out there.
-      if (inCell) tex = tex.replace(/(?<!\\)((?:\\\\)*)\\\|/g, '$1\\Vert ');
+      if (inCell) tex = tex.replace(/(?<!\\)((?:\\\\)*)\\\|(?=([a-z])?)/gi, (_, lead, letter) => `${lead}\\Vert${letter ? ' ' : ''}`);
       return n.hasAttribute('data-display') ? `$$${tex}$$` : `$${tex}$`;
     }
     if (n.dataset.md != null) return n.dataset.md;
@@ -666,7 +668,7 @@ window.ed = (() => {
       case 'em': case 'i': return wrap('*', inline(n));
       case 'del': case 's': case 'strike': return wrap('~~', inline(n));
       case 'code': {
-        const t = n.textContent.replace(/​/g, '');
+        const t = n.textContent.replace(/​/g, '').replace(/\n/g, inCell ? ' ' : '\n');
         if (!t) return '';
         // A code span can't hold `\|` in a table; character references can.
         if (inCell && t.includes('\\|')) return `<code>${t.replace(/[^\w\s]/gu, c => `&#${c.codePointAt(0)};`)}</code>`;
@@ -684,6 +686,7 @@ window.ed = (() => {
         return `[${label}](${target}${title ? ` "${title.replace(/"/g, '\\"')}"` : ''})`;
       }
       case 'img': {
+        if ([...n.attributes].some(a => !['src', 'alt', 'title'].includes(a.name))) return `<img${attributes()}>`;
         const src = n.getAttribute('src') ?? '';
         const title = n.getAttribute('title');
         return `![${n.getAttribute('alt') ?? ''}](${/[\s()]/.test(src) ? `<${src}>` : src}${title ? ` "${title}"` : ''})`;
@@ -692,10 +695,7 @@ window.ed = (() => {
       case 'span': case 'font': return inline(n);
       case 'div': case 'p': return (n.previousSibling ? '\n' : '') + inline(n);
       case 'input': return '';
-      default: {
-        const attrs = [...n.attributes].map(a => ` ${a.name}="${a.value.replace(/"/g, '&quot;')}"`).join('');
-        return `<${tag}${attrs}>${inline(n)}</${tag}>`;
-      }
+      default: return `<${tag}${attributes()}>${inline(n)}</${tag}>`;
     }
   }
 
@@ -1029,13 +1029,13 @@ window.ed = (() => {
     else if (focus === 'next') focusBlock(blocks[index] ?? blocks[index - 1], 'start');
   }
 
-  function splitAtCaret(el) {
+  function splitAtCaret(b) {
     const sel = getSelection();
     if (!sel.isCollapsed) sel.deleteFromDocument();
     const r = sel.getRangeAt(0);
     const after = document.createRange();
     after.setStart(r.startContainer, r.startOffset);
-    after.setEnd(el, el.childNodes.length);
+    after.setEnd(b.body, b.body.childNodes.length);
     const frag = after.extractContents();
     const holder = element('div');
     holder.append(frag);
@@ -1062,7 +1062,7 @@ window.ed = (() => {
       flush();
       return;
     }
-    const rest = splitAtCaret(b.body);
+    const rest = splitAtCaret(b);
     serialize(b);
     const kind = b.kind === 'item' ? 'item' : 'paragraph';
     const fields = kind === 'item' ? { depth: b.depth, ordered: b.ordered, checked: b.checked == null ? null : false } : {};
@@ -1532,7 +1532,11 @@ window.ed = (() => {
         }
         return fresh;
       }
-      case 'table': return convert(b, 'table', { rows: [[{}, {}], [{}, {}], [{}, {}]], align: ['', ''] });
+      case 'table': {
+        const fresh = convert(b, 'table', { rows: [[{}, {}], [{}, {}], [{}, {}]], align: ['', ''] });
+        ensureTrailingBlock();
+        return fresh;
+      }
       case 'divider': return convert(b, 'hr');
       case 'duplicate': return duplicate(b);
       case 'delete': return remove(b, 'previous');
@@ -2030,21 +2034,23 @@ window.ed = (() => {
     const b = blockOf(e.target);
     if (!b) return;
     const data = e.clipboardData;
-    if ([...data.items].some(i => i.kind === 'file' && i.type.startsWith('image/'))) {
+    const plain = data.getData('text/plain'), html = data.getData('text/html');
+    const image = [...data.items].some(i => i.kind === 'file' && i.type.startsWith('image/'));
+    const cell = cellAt(e.target);
+    // Spreadsheets also put a picture of the cells on the clipboard.
+    if (cell && plain && (!image || /<table/i.test(html))) {
+      e.preventDefault();
+      const cells = spreadsheet(plain, html);
+      if (cells) return pasteCells(b, cell, cells);
+      return document.execCommand('insertHTML', false, breaks(plain.trim()));
+    }
+    if (image) {
       e.preventDefault();
       return host({ type: 'pasteImage' });
     }
-    const plain = data.getData('text/plain');
     if (b.srcEl && e.target === b.srcEl) {
       e.preventDefault();
       return insertPlain(b, plain);
-    }
-    const cell = cellAt(e.target);
-    if (cell) {
-      e.preventDefault();
-      const cells = spreadsheet(plain, data.getData('text/html'));
-      if (cells) return pasteCells(b, cell, cells);
-      return document.execCommand('insertHTML', false, breaks(plain.trim()));
     }
     if (!isText(b) || e.target !== b.body) return;
     e.preventDefault();
@@ -2062,7 +2068,7 @@ window.ed = (() => {
     if (!isText(b)) return;
     snapshot(true);
     const rest = element('div');
-    rest.innerHTML = splitAtCaret(b.body);
+    rest.innerHTML = splitAtCaret(b);
     serialize(b);
     const head = b.src;
     let start = 0;
@@ -2084,16 +2090,12 @@ window.ed = (() => {
 
   function insertInCell(markdown, b, el) {
     snapshot(true);
-    const { row, col } = positionOf(el);
-    const rest = element('div');
-    rest.innerHTML = splitAtCaret(el);
-    const md = cellMarkdown(el) + markdown.trim().replace(/\|/g, '\\|') + cellMarkdown(rest);
-    Object.assign(b.rows[row].cells[col], { md, html: el.innerHTML });
-    b.rows[row].src = null;
-    b.touched = true;
+    const range = getSelection().getRangeAt(0);
+    range.deleteContents();
+    pendingFocus = { index: blocks.indexOf(b), offset: caretOffset(el) + 1, ...positionOf(el) };
+    range.insertNode(element('span', '', { 'data-md': markdown.trim() }));
     serialize(b);
     b.stale = true;
-    pendingFocus = { index: blocks.indexOf(b), row, col };
     flush(true);
   }
 
