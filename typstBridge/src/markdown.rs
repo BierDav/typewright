@@ -296,8 +296,14 @@ impl<'t> Splitter<'t> {
         self.push(start, end, Block { kind: "raw", html, ..Block::default() });
     }
 
-    /// A table as its cells; one with more cells in a row than columns is raw, so the cells it hides aren't lost.
+    /// A table as its cells. It's raw when editing would lose something: cells beyond the columns, which don't show,
+    /// or HTML the editor doesn't write back.
     fn table(&mut self, node: Node, table: &comrak::nodes::NodeTable) {
+        const DROPPED: [&str; 5] = ["<span", "<font", "<div", "<p", "<input"];
+        let dropped = |n: Node| matches!(&n.data().value, NodeValue::HtmlInline(tag) if DROPPED.iter().any(|d| tag.to_ascii_lowercase().starts_with(d)));
+        if node.descendants().any(dropped) {
+            return self.raw(node, None);
+        }
         let mut rows = Vec::new();
         for row in node.children() {
             let line = row.data().sourcepos.start.line;
@@ -634,8 +640,9 @@ mod tests {
         assert!(column(1, "html")[0].contains("data-tex=\"x^2\""));
         assert_eq!(column(2, "md"), ["1", "2", "3"]);
         assert_eq!(blocks[2]["rows"].as_array().unwrap().len(), 2);
-        // Cells beyond the columns don't show, so editing must not drop them.
-        assert_eq!(parsed("| a |\n|---|\n| 1 | 2 |\n")[0]["kind"], "raw");
+        for lossy in ["| 1 | 2 |", "| <span style=\"color:red\">1</span> |"] {
+            assert_eq!(parsed(&format!("| a |\n|---|\n{lossy}\n"))[0]["kind"], "raw");
+        }
     }
 
     #[test]
