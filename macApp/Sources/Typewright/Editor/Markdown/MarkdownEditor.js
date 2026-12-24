@@ -663,6 +663,11 @@ window.ed = (() => {
     }
     if (n.dataset.md != null) return n.dataset.md;
     if (n.hasAttribute('data-escaped-char')) return '\\' + n.textContent;
+    // Attributes Markdown can't write, and elements in code, stay HTML.
+    const known = { a: ['href', 'title'], img: ['src', 'alt', 'title'] }[tag];
+    if (known ? [...n.attributes].some(a => !known.includes(a.name)) : tag === 'code' && n.firstElementChild) {
+      return tag === 'img' ? `<img${attributes()}>` : `<${tag}${attributes()}>${inline(n)}</${tag}>`;
+    }
     switch (tag) {
       case 'strong': case 'b': return wrap('**', inline(n));
       case 'em': case 'i': return wrap('*', inline(n));
@@ -686,7 +691,6 @@ window.ed = (() => {
         return `[${label}](${target}${title ? ` "${title.replace(/"/g, '\\"')}"` : ''})`;
       }
       case 'img': {
-        if ([...n.attributes].some(a => !['src', 'alt', 'title'].includes(a.name))) return `<img${attributes()}>`;
         const src = n.getAttribute('src') ?? '';
         const title = n.getAttribute('title');
         return `![${n.getAttribute('alt') ?? ''}](${/[\s()]/.test(src) ? `<${src}>` : src}${title ? ` "${title}"` : ''})`;
@@ -2038,7 +2042,7 @@ window.ed = (() => {
     const image = [...data.items].some(i => i.kind === 'file' && i.type.startsWith('image/'));
     const cell = cellAt(e.target);
     // Spreadsheets also put a picture of the cells on the clipboard.
-    if (cell && plain && (!image || /<table/i.test(html))) {
+    if (cell && (!image || (plain && /<table/i.test(html)))) {
       e.preventDefault();
       const cells = spreadsheet(plain, html);
       if (cells) return pasteCells(b, cell, cells);
@@ -2092,7 +2096,10 @@ window.ed = (() => {
     snapshot(true);
     const range = getSelection().getRangeAt(0);
     range.deleteContents();
-    pendingFocus = { index: blocks.indexOf(b), offset: caretOffset(el) + 1, ...positionOf(el) };
+    // Code can't hold an image, so it goes after it.
+    const code = range.startContainer.parentElement.closest('.cell code');
+    if (code) range.setStartAfter(code);
+    pendingFocus = { index: blocks.indexOf(b), offset: caretOffset(el, range.startContainer, range.startOffset) + 1, ...positionOf(el) };
     range.insertNode(element('span', '', { 'data-md': markdown.trim() }));
     serialize(b);
     b.stale = true;

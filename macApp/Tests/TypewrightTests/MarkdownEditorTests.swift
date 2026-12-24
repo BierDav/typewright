@@ -126,12 +126,12 @@ final class MarkdownEditorTests: XCTestCase {
         let restored = try await evaluate(editor.view, "document.activeElement === cell(0, 1)") { $0 as? Bool == true }
         XCTAssertEqual(restored as? Bool, true)
         // Math and HTML read the same once the file is parsed again.
-        _ = try await editor.view.evaluateJavaScript(#"cell(2, 1).focus(); type('$\\|x\\|'); type('$'); ed.insertMarkdown('<img src="a.png" width="9">')"#)
+        _ = try await editor.view.evaluateJavaScript(#"cell(2, 1).focus(); type('$\\|x\\|'); type('$'); ed.insertMarkdown('<a id="b"></a><img src="a.png" width="9">')"#)
         let shown = try await evaluate(editor.view, "cell(2, 1).querySelector('.tw-math')?.dataset.tex + cell(2, 1).querySelector('img')?.width") {
             ($0 as? String)?.hasSuffix("9") == true
         }
         XCTAssertEqual(shown as? String, #"\Vert x\Vert9"#)
         try await edit("cell(2, 0).focus(); type('0')", "| Size | Name |\n| --: | --- |\n| 1 | a\\|b |\n"
-                       + #"| 02 | $\Vert x\Vert$<img src="a.png" width="9">two |"#)
+                       + #"| 02 | $\Vert x\Vert$<a id="b"></a><img src="a.png" width="9">two |"#)
     }
 }
