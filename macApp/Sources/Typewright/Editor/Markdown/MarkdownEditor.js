@@ -1824,6 +1824,11 @@ window.ed = (() => {
   root.addEventListener('input', e => {
     const b = blockOf(e.target);
     if (!b) return;
+    // WebKit styles links and images dropped from a page, which would keep them from being Markdown.
+    if (e.inputType === 'insertFromDrop') {
+      e.target.querySelectorAll('a[href][style], img[style]').forEach(n => n.getAttributeNames()
+        .filter(name => !['href', 'title', 'src', 'alt'].includes(name)).forEach(name => n.removeAttribute(name)));
+    }
     if (isText(b) && e.target === b.body) {
       if (b.body.innerHTML === '<br>') b.body.innerHTML = '';
       if (e.inputType === 'insertText' && e.data === ' ' && blockShortcut(b)) return;
@@ -2097,7 +2102,8 @@ window.ed = (() => {
     const range = getSelection().getRangeAt(0);
     range.deleteContents();
     // Code can't hold an image, so it goes after it.
-    const code = range.startContainer.parentElement.closest('.cell code');
+    const at = range.startContainer;
+    const code = (at.nodeType === Node.ELEMENT_NODE ? at : at.parentElement).closest('.cell code');
     if (code) range.setStartAfter(code);
     pendingFocus = { index: blocks.indexOf(b), offset: caretOffset(el, range.startContainer, range.startOffset) + 1, ...positionOf(el) };
     range.insertNode(element('span', '', { 'data-md': markdown.trim() }));
