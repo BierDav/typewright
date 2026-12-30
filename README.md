@@ -35,7 +35,7 @@ The CLI uses the bundled compiler, package cache and configured font folders, an
 
 Install Rust (`cargo`), then open `macApp/Typewright.xcodeproj` in Xcode and run the `Typewright` scheme.
 
-Debug builds use Apple Development signing with team `G5K3D2J5Y9`; sign in to the team in Xcode Settings > Accounts. To build without a developer account, use `xcodebuild -project macApp/Typewright.xcodeproj -scheme Typewright -derivedDataPath .build CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual build`.
+Debug builds use local ad hoc signing by default. For Apple Development signing, select your own team and automatic signing for the targets in Xcode, or pass `DEVELOPMENT_TEAM=YOUR_TEAM_ID CODE_SIGN_STYLE=Automatic CODE_SIGN_IDENTITY="Apple Development"` to `xcodebuild`.
 
 ## License
 
